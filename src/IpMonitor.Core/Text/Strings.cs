@@ -118,6 +118,10 @@ public static class Strings
         ["settings.aliases"] = ("저장한 별명", "Saved aliases"),
         ["settings.aliases_empty"] = ("저장한 별명이 없습니다", "No saved aliases"),
         ["settings.delete"] = ("삭제", "Delete"),
+        ["settings.about"] = ("프로그램 정보", "About"),
+        ["settings.maker"] = ("제작: 너드바나 (Nerdvana Inc.)", "Made by Nerdvana Inc."),
+        ["settings.link_company"] = ("회사 홈페이지", "Company website"),
+        ["settings.link_page"] = ("소개 페이지", "Product page"),
         ["settings.exit"] = ("프로그램 종료", "Quit program"),
         ["settings.demo_note"] = ("데모 모드: 아무것도 저장하지 않습니다.", "Demo mode: nothing is saved."),
     };

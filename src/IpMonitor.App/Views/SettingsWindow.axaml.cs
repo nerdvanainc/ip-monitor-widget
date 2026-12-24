@@ -69,6 +69,14 @@ public partial class SettingsWindow : Window
         VendorsNote.Text = T("settings.vendors_note");
         AliasesLabel.Text = T("settings.aliases");
         AliasesEmpty.Text = T("settings.aliases_empty");
+        AboutLabel.Text = T("settings.about");
+        VersionText.Text = "IP Monitor Widget " + typeof(SettingsWindow).Assembly.GetName().Version?.ToString(3);
+        MakerText.Text = T("settings.maker");
+        CompanyLink.Content = T("settings.link_company");
+        PageLink.Content = T("settings.link_page");
+        var site = new Uri(_sv.Widget.Language == "ko" ? "https://nerdvana.co.kr/" : "https://nerdvana.co.kr/en/");
+        CompanyLink.NavigateUri = site;
+        PageLink.NavigateUri = new Uri(site, "ip-monitor-widget/");
         ExitButton.Content = T("settings.exit");
         DemoNote.Text = _demo ? T("settings.demo_note") : "";
         DemoNote.IsVisible = _demo;

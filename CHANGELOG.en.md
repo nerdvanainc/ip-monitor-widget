@@ -2,6 +2,10 @@
 
 English (this page) · 한국어: [CHANGELOG.md](CHANGELOG.md)
 
+## Unreleased
+
+- The settings show the version, the maker and links to the company website, product page and GitHub.
+
 ## 0.1.2 (2026-12-25)
 
 - The settings also list adapters that can't be scanned, dimmed and with the reason (not connected, no IP address assigned and so on).

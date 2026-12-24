@@ -79,6 +79,16 @@
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
 
+            <TextBlock x:Name="AboutLabel" Classes="section"/>
+            <TextBlock x:Name="VersionText"/>
+            <TextBlock x:Name="MakerText" Classes="muted" Margin="0,2,0,0" TextWrapping="Wrap"/>
+            <WrapPanel Margin="0,4,0,0">
+                <HyperlinkButton x:Name="CompanyLink" Padding="0,3" Margin="0,0,16,0"/>
+                <HyperlinkButton x:Name="PageLink" Padding="0,3" Margin="0,0,16,0"/>
+                <HyperlinkButton x:Name="SourceLink" Padding="0,3" Content="GitHub"
+                                 NavigateUri="https://github.com/nerdvanainc/ip-monitor-widget"/>
+            </WrapPanel>
+
             <Button x:Name="ExitButton" Margin="0,18,0,0" Click="Exit_Click"/>
             <TextBlock x:Name="DemoNote" Classes="muted small" Margin="0,8,0,0" TextWrapping="Wrap"/>
         </StackPanel>

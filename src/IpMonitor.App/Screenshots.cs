@@ -31,7 +31,7 @@ internal static class Screenshots
             notice.CloseForExit();
 
             var settings = shell.CreateScreenshotSettings();
-            settings.Height = 940; // 스크롤 없이 전부 담는다
+            settings.Height = 1180; // 스크롤 없이 전부 담는다
             settings.Show();
             await Settle();
             Save(settings, Path.Combine(folder, $"settings-{suffix}.png"));

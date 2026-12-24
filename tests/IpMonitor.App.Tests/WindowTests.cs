@@ -150,6 +150,8 @@ public class WindowTests
         var window = new SettingsWindow(s);
         window.Show();
         Dispatcher.UIThread.RunJobs();
+        Assert.Contains("Nerdvana", Find<TextBlock>(window, "MakerText").Text);
+        Assert.Equal("https://nerdvana.co.kr/en/ip-monitor-widget/", Find<HyperlinkButton>(window, "PageLink").NavigateUri?.ToString());
         var button = Find<Button>(window, "VendorUpdateButton");
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Dispatcher.UIThread.RunJobs();
