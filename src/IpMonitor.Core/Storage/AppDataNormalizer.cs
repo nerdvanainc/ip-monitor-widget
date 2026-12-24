@@ -1,5 +1,7 @@
 using System.Net;
+using IpMonitor.Core.Launching;
 using IpMonitor.Core.Naming;
+using IpMonitor.Core.Probing;
 using IpMonitor.Core.Text;
 using IpMonitor.Core.Tracking;
 
@@ -9,6 +11,7 @@ namespace IpMonitor.Core.Storage;
 internal static class AppDataNormalizer
 {
     private const double CoordinateLimit = 100_000;
+    private const int MaxTextLength = 300;
 
     public static AppData Normalize(AppData data)
     {
@@ -22,6 +25,14 @@ internal static class AppDataNormalizer
         data.Notify = (data.Notify ?? new())
             .Select(m => MacAddress.TryParse(m, out var mac) && mac.IsUnicastDevice ? mac.ToString() : null)
             .OfType<string>().Distinct().ToList();
+
+        var users = new Dictionary<string, string>();
+        foreach (var (key, value) in data.SshUsers ?? new())
+        {
+            if (MacAddress.TryParse(key, out var mac) && mac.IsUnicastDevice
+                && (value == "" || TerminalCommand.IsValidUserName(value))) users[mac.ToString()] = value;
+        }
+        data.SshUsers = users;
 
         var devices = new List<DeviceRecord>();
         foreach (var d in data.Devices ?? new())
@@ -47,8 +58,19 @@ internal static class AppDataNormalizer
         s.Top = Coordinate(s.Top);
         s.Width = Size(s.Width);
         s.Height = Size(s.Height);
+        s.NotifyNewFilter = Text(s.NotifyNewFilter);
+        s.SshCommand = Text(s.SshCommand);
+        s.TelnetCommand = Text(s.TelnetCommand);
+        var ports = s.ExtraPorts?.Trim() ?? "";
+        s.ExtraPorts = ports.Length <= MaxTextLength && PortList.TryParse(ports, out _) ? ports : "";
         s.Interfaces ??= new();
         return data;
+    }
+
+    private static string Text(string? v)
+    {
+        var text = v?.Trim() ?? "";
+        return text.Length > MaxTextLength ? text[..MaxTextLength] : text;
     }
 
     private static double? Coordinate(double? v) => v is { } x && Math.Abs(x) <= CoordinateLimit ? x : null;

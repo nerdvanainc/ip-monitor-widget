@@ -49,10 +49,10 @@ internal sealed class FakeHostNames(string? name) : IHostNameResolver
     public Task<string?> ResolveAsync(IPAddress address, CancellationToken cancel) => Task.FromResult(name);
 }
 
-internal sealed class FakeServices(DeviceServices? open) : IServiceProber
+internal sealed class FakeServices(IReadOnlyList<int>? open) : IServiceProber
 {
     public int Asked;
-    public Task<DeviceServices?> ProbeAsync(IPAddress address, CancellationToken cancel)
+    public Task<IReadOnlyList<int>?> ProbeAsync(IPAddress address, IReadOnlyList<int> ports, CancellationToken cancel)
     {
         Asked++;
         return Task.FromResult(open);

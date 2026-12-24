@@ -35,7 +35,7 @@ public sealed class DeviceTracker
         public IPAddress Ip { get; } = ip;
         public int Misses;
         public bool Seen;
-        public DeviceServices Services;
+        public IReadOnlyList<int> OpenPorts = [];
     }
 
     private sealed class Device
@@ -283,7 +283,7 @@ public sealed class DeviceTracker
                 .OrderByDescending(p => p.Value.ConnectedAt).ThenBy(p => p.Key.Value)
                 .Select(p => new DeviceView(p.Key, p.Value.Addresses.Select(a => a.Ip).ToArray(), p.Value.FirstSeen,
                     p.Value.LastSeen, p.Value.ConnectedAt, p.Value.State == State.Online, p.Value.IsBaseline,
-                    p.Value.HostName, p.Value.Addresses.FirstOrDefault()?.Services ?? DeviceServices.None,
+                    p.Value.HostName, p.Value.Addresses.FirstOrDefault()?.OpenPorts,
                     p.Value.State == State.Restored, ConflictsOf(p.Key)))
                 .ToArray();
         }
@@ -304,14 +304,14 @@ public sealed class DeviceTracker
         }
     }
 
-    /// <summary>그 주소에서 열린 서비스를 기록한다. 바뀌었으면 true.</summary>
-    public bool SetServices(MacAddress mac, IPAddress ip, DeviceServices services)
+    /// <summary>그 주소에서 열린 포트를 기록한다. 바뀌었으면 true.</summary>
+    public bool SetOpenPorts(MacAddress mac, IPAddress ip, IReadOnlyList<int> ports)
     {
         lock (gate)
         {
             if (!devices.TryGetValue(mac, out var d) || d.Addresses.Find(a => a.Ip.Equals(ip)) is not { } address
-                || address.Services == services) return false;
-            address.Services = services;
+                || address.OpenPorts.SequenceEqual(ports)) return false;
+            address.OpenPorts = ports.ToArray();
             return true;
         }
     }

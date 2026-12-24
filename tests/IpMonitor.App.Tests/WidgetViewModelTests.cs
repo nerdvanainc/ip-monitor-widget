@@ -83,7 +83,7 @@ public class WidgetViewModelTests
     [Fact]
     public void Open_services_are_shown_and_can_be_rechecked_or_turned_off()
     {
-        var probe = new FakeServices(DeviceServices.Ssh | DeviceServices.Http);
+        var probe = new FakeServices([22, 80]);
         var h = new Harness(services: probe);
         h.See(MacA, "192.0.2.21");
         h.Advance(1);

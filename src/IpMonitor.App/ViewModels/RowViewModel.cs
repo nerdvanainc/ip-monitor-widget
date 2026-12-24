@@ -24,7 +24,7 @@ public sealed class RowViewModel(MacAddress mac) : ObservableObject
     public const string NoAddress = "—";
 
     private string _ipText = NoAddress, _alias = "", _editText = "", _line2 = "", _moreText = "", _moreTip = "", _hostName = "";
-    private DeviceServices _services;
+    private IReadOnlyList<int> _openPorts = [];
     private bool _hasIp, _isOnline, _isHighlighted, _isEditing, _isCopied, _isNotifying;
     private RowTexts _texts = RowTexts.For("en");
 
@@ -36,20 +36,22 @@ public sealed class RowViewModel(MacAddress mac) : ObservableObject
     public string Line2 { get => _line2; set => Set(ref _line2, value); }
     public string HostName { get => _hostName; set { if (Set(ref _hostName, value)) { Raise(nameof(HasHostName)); Raise(nameof(Line2Span)); } } }
     public bool HasHostName => _hostName.Length > 0;
-    public DeviceServices Services
+    public IReadOnlyList<int> OpenPorts
     {
-        get => _services;
+        get => _openPorts;
         set
         {
-            if (!Set(ref _services, value)) return;
+            if (_openPorts.SequenceEqual(value)) return;
+            _openPorts = value;
+            Raise(nameof(OpenPorts));
             Raise(nameof(HasSsh));
             Raise(nameof(HasTelnet));
             Raise(nameof(HasHttp));
         }
     }
-    public bool HasSsh => _services.HasFlag(DeviceServices.Ssh);
-    public bool HasTelnet => _services.HasFlag(DeviceServices.Telnet);
-    public bool HasHttp => _services.HasFlag(DeviceServices.Http);
+    public bool HasSsh => _openPorts.Contains(22);
+    public bool HasTelnet => _openPorts.Contains(23);
+    public bool HasHttp => _openPorts.Contains(80);
     /// <summary>이름이 없으면 서비스 표시가 아랫줄로 내려오므로 그 자리를 비운다.</summary>
     public int Line2Span => HasHostName ? 2 : 1;
     public string MoreText { get => _moreText; set { if (Set(ref _moreText, value)) Raise(nameof(HasMore)); } }

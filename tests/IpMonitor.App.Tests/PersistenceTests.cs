@@ -60,6 +60,18 @@ public class PersistenceTests
         Assert.Equal("", h.Vm.StatusText);
     }
 
+    // 저장본을 새로 만들 때 빠뜨리면 다음 저장에서 지워진다
+    [Fact]
+    public void Ssh_user_names_survive_a_save()
+    {
+        var data = new AppData();
+        data.SshUsers[MacA.ToString()] = "pi";
+        var h = new Harness(data);
+        h.See(MacA, "192.0.2.21");
+        Assert.True(h.Vm.Flush());
+        Assert.Equal("pi", h.Saved[^1].SshUsers[MacA.ToString()]);
+    }
+
     [Fact]
     public void Old_unnamed_records_are_pruned_at_start()
     {

@@ -87,7 +87,7 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
             _saver = new DeviceSaver(CreateSnapshot, save, OnSaved, time, post);
 
         if (hostNames is not null) _names = new HostNameLookup(hostNames, OnHostNameFound);
-        if (services is not null) _services = new ServiceLookup(services, OnServicesFound);
+        if (services is not null) _services = new ServiceLookup(services, () => [], OnServicesFound);
         _checkServices = Data.Settings.CheckServices;
 
         _refreshTimer = Timer(() => { Interlocked.Exchange(ref _refreshPending, 0); Rebuild(); });
@@ -190,9 +190,9 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
     }
 
     // 저장하지 않는다. 다시 켰을 때는 새로 확인해야 맞다
-    private void OnServicesFound(MacAddress mac, IPAddress ip, DeviceServices services)
+    private void OnServicesFound(MacAddress mac, IPAddress ip, IReadOnlyList<int> openPorts)
     {
-        if (_tracker.SetServices(mac, ip, services)) ScheduleRefresh();
+        if (_tracker.SetOpenPorts(mac, ip, openPorts)) ScheduleRefresh();
     }
 
     private void OnHostNameFound(MacAddress mac, IPAddress ip, string name)
@@ -326,7 +326,7 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
         row.MoreTip = string.Join("\n", view.Addresses.Skip(1));
         row.HostName = view.HostName ?? "";
         row.IsNotifying = Data.Notify.Contains(row.MacText);
-        row.Services = view.IsOnline && _checkServices ? view.Services : DeviceServices.None;
+        row.OpenPorts = view.IsOnline && _checkServices ? view.OpenPorts : [];
         row.IsOnline = view.IsOnline;
         row.IsHighlighted = view.IsOnline && !view.IsBaseline && now - view.ConnectedAt < window;
         if (!row.IsEditing) row.Alias = StoredAlias(view.Mac);
@@ -633,6 +633,7 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
         Version = Data.Version,
         Aliases = new Dictionary<string, string>(Data.Aliases),
         Notify = [.. Data.Notify],
+        SshUsers = new Dictionary<string, string>(Data.SshUsers),
         Devices = _tracker.Export(),
         // 속성이 늘어도 빠지지 않도록 통째로 복사한다
         Settings = JsonSerializer.Deserialize<AppSettings>(JsonSerializer.SerializeToUtf8Bytes(Data.Settings))!,
