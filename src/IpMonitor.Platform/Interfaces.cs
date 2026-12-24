@@ -17,3 +17,9 @@ public interface IGlobalHotkey : IDisposable
     /// <summary>이전 등록을 풀고 새로 등록한다. 해석하지 못하거나 다른 프로그램이 쓰는 중이면 false.</summary>
     bool Register(string hotkey);
 }
+
+/// <summary>접속과 끊김을 알리는 소리. 바로 돌아오고 실패해도 예외를 내지 않는다.</summary>
+public interface INoticeSound
+{
+    void Play(bool connected);
+}

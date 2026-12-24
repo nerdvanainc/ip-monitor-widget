@@ -2,6 +2,12 @@
 
 English (this page) · 한국어: [CHANGELOG.md](CHANGELOG.md)
 
+## Unreleased
+
+- Connection notices also show the hostname, MAC address and vendor.
+- Connection notices play a sound. On by default, can be turned off in the settings.
+- Connected devices are checked every 2 seconds, so disconnects show up sooner (about 10 seconds on Windows).
+
 ## 0.1.0 (2026-12-25)
 
 First public version.

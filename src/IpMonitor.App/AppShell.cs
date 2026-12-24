@@ -39,6 +39,7 @@ internal sealed class AppShell
     private Func<string, bool>? _registerHotkey;
     private SettingsWindow? _settings;
     private NoticeWindow? _notices;
+    private INoticeSound? _sound;
     private TrayIcon? _tray;
     private PosixSignalRegistration? _terminate;
     private bool _exited;
@@ -126,9 +127,11 @@ internal sealed class AppShell
         _vendorUpdate = updater.UpdateAsync;
 
         WidgetViewModel? vm = null;
-        var scanner = new NetworkScanner(nics, PlatformServices.CreateArpProber(), all => vm!.SelectTargets(all),
+        var arp = PlatformServices.CreateArpProber();
+        _sound = PlatformServices.CreateNoticeSound();
+        var scanner = new NetworkScanner(nics, arp, all => vm!.SelectTargets(all),
             data.Settings.ScanThreads);
-        _feed = new ScannerFeed(scanner);
+        _feed = new ScannerFeed(scanner, new ConnectionMonitor(arp, () => vm!.WatchList()));
         _vm = vm = new WidgetViewModel(data, !store.FileExisted, _feed, store.Save, updater.LoadBest(), time, Post,
             CultureInfo.CurrentUICulture, store.LastLoadRecovered, store.LastLoadFailed,
             PlatformServices.CreateHostNameResolver(), PlatformServices.CreateServiceProber());
@@ -228,6 +231,7 @@ internal sealed class AppShell
             _notices.Clicked += ShowWidget;
         }
         _notices.Add(notice);
+        if (_vm.Data.Settings.NotifySound) _sound?.Play(notice.Connected);
     }
 
     private SettingsWindow CreateSettings()
@@ -298,8 +302,9 @@ internal sealed class AppShell
     {
         var window = new NoticeWindow();
         var row = _vm.Connected[0];
-        window.Add(new DeviceNotice(row.Mac, false, row.Alias, Strings.Get("notice.disconnected", _vm.Language) + " · " + row.IpText));
-        window.Add(new DeviceNotice(row.Mac, true, row.Alias, Strings.Get("notice.connected", _vm.Language) + " · " + row.IpText));
+        var detail = row.HostName + "\n" + row.MacText + " · " + _vm.Vendors.Find(row.Mac);
+        window.Add(new DeviceNotice(row.Mac, false, row.Alias, Strings.Get("notice.disconnected", _vm.Language) + " · " + row.IpText, detail));
+        window.Add(new DeviceNotice(row.Mac, true, row.Alias, Strings.Get("notice.connected", _vm.Language) + " · " + row.IpText, detail));
         return window;
     }
 

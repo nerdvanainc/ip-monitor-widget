@@ -60,9 +60,15 @@ public sealed class NoticeWindow : Window
         dot.Classes.Add("dot");
         var text = new TextBlock { Text = notice.Text, TextTrimming = TextTrimming.CharacterEllipsis };
         text.Classes.Add("small");
+        var detail = new TextBlock
+        {
+            Text = notice.Detail, IsVisible = notice.Detail.Length > 0, TextTrimming = TextTrimming.CharacterEllipsis,
+        };
+        detail.Classes.Add("muted");
+        detail.Classes.Add("small");
         var body = new StackPanel
         {
-            Children = { new TextBlock { Text = notice.Name, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis }, text },
+            Children = { new TextBlock { Text = notice.Name, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis }, text, detail },
         };
         Grid.SetColumn(body, 1);
         var card = new Border

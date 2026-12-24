@@ -1,6 +1,7 @@
 using Avalonia.Headless.XUnit;
 using IpMonitor.App.ViewModels;
 using IpMonitor.App.Views;
+using IpMonitor.Core.Scanning;
 using IpMonitor.Core.Storage;
 using static IpMonitor.App.Tests.Harness;
 
@@ -54,6 +55,26 @@ public class NoticeTests
     }
 
     [Fact]
+    public void Shows_hostname_mac_and_vendor_without_repeating_the_title()
+    {
+        var data = new AppData { Notify = [MacA.ToString()] };
+        var h = new Harness(data, hostNames: new FakeHostNames("board.local"));
+        var notices = new List<DeviceNotice>();
+        h.Vm.DeviceNotified += notices.Add;
+        h.See(MacA, "192.0.2.21");
+        Assert.Contains("Espressif", notices[^1].Detail);
+
+        h.Sweep(4);
+        Assert.Equal("board.local", notices[^1].Name);
+        Assert.StartsWith(MacA + " · Espressif", notices[^1].Detail);
+
+        h.Vm.SetAlias(MacA, "Board");
+        h.See(MacA, "192.0.2.21");
+        Assert.Equal("Board", notices[^1].Name);
+        Assert.StartsWith("board.local\n" + MacA + " · Espressif", notices[^1].Detail);
+    }
+
+    [Fact]
     public async Task Choice_is_saved_and_can_be_turned_off()
     {
         var (h, notices) = Create();
@@ -99,11 +120,45 @@ public class NoticeTests
         Assert.Single(notices);
     }
 
+    [Fact]
+    public void Connected_devices_are_watched_and_reported_as_soon_as_they_are_lost()
+    {
+        var phone = Mac("02:1A:2B:00:00:03");
+        var (h, notices) = Create();
+        h.See(MacA, "192.0.2.21");
+        h.See(phone, "192.0.2.30");
+        Assert.Empty(h.Vm.WatchList()); // 아직 어댑터를 모른다
+        h.Feed.Status(new ScanStatus(ScanState.Scanning, [Lan], false, null, null));
+        Assert.Equal(MacA, Assert.Single(h.Vm.WatchList()).Mac); // 랜덤 MAC은 응답을 거르는 일이 잦다
+        h.Vm.ToggleNotify(h.Vm.Connected.Single(r => r.Mac == phone));
+        Assert.Equal(2, h.Vm.WatchList().Count);
+
+        h.Vm.ToggleNotify(h.Vm.Connected.Single(r => r.Mac == MacA));
+        var before = h.Now - TimeSpan.FromMinutes(1);
+        h.Feed.Lose(MacA, "192.0.2.21", before); // 그 뒤에 전체 스캔이 응답을 받았다
+        h.Advance(0.2);
+        Assert.Empty(notices);
+        h.Feed.Lose(MacA, "192.0.2.21", h.Now);
+        h.Advance(0.2);
+        Assert.False(Assert.Single(notices).Connected);
+        Assert.Equal(phone, Assert.Single(h.Vm.WatchList()).Mac);
+    }
+
+    [Fact]
+    public async Task Sound_is_on_by_default_and_the_choice_is_saved()
+    {
+        var (h, _) = Create();
+        Assert.True(h.Vm.Data.Settings.NotifySound);
+        h.Vm.SetNotifySound(false);
+        await h.Vm.PendingSave;
+        Assert.False(h.Saved[^1].Settings.NotifySound);
+    }
+
     [AvaloniaFact]
     public void Window_keeps_the_latest_four_and_does_not_take_focus()
     {
         var window = new NoticeWindow();
-        for (var i = 0; i < 6; i++) window.Add(new DeviceNotice(MacA, i % 2 == 0, "Board", "Connected"));
+        for (var i = 0; i < 6; i++) window.Add(new DeviceNotice(MacA, i % 2 == 0, "Board", "Connected", "7C:DF:A1:00:00:01"));
         Assert.Equal(4, window.Count);
         Assert.True(window.IsVisible);
         Assert.False(window.ShowActivated);

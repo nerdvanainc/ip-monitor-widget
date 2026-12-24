@@ -15,7 +15,7 @@ When you develop boards that join the network over DHCP, you keep opening the ro
 - **Newest devices first.** The list is sorted by connection time. Devices that connected within the last 5 minutes are marked NEW (adjustable, 1 to 120 minutes).
 - **Aliases.** Name any device. The alias is stored against the MAC address, so it stays with the device when DHCP hands out a different IP.
 - **PING test.** Each device gets its own window, sending once per second and showing response time, loss, and min/avg/max. You can test several devices at once.
-- **Connection notifications** per device. When a chosen device connects or disconnects, a notice appears at the bottom right of the screen. Off by default.
+- **Connection notifications** per device. When a chosen device connects or disconnects, a notice at the bottom right of the screen shows its IP address, hostname, MAC address and vendor, with a sound. Off by default; the sound can be turned off in the settings.
 - **Hostnames** are shown for devices that provide one.
 - **SSH, Telnet and HTTP** labels appear when those ports are open. Click HTTP to open the device in your browser.
 - **Vendor names** looked up from the MAC address. The list is built in, and you can update it from IEEE in the settings.
@@ -58,7 +58,7 @@ Run with `--demo` to try the interface with made-up devices and no network acces
 
 Many threads repeatedly send ARP requests to every address in the subnet. On Windows, one pass over 254 addresses (/24) took about 12.7 seconds with 64 threads and about 6.4 seconds with the default 128. A new device usually appears within one or two passes. If you need it faster, raise the thread count in the settings, up to 256.
 
-After three passes in a row without a response, a device moves to "Not connected". Sleeping devices often miss a few passes, so one that returns with the same IP within 2 minutes keeps its old place and is not marked NEW. If its IP has changed, it is marked NEW right away.
+Connected devices are also checked every 2 seconds. On Windows, a device that stops responding moves to "Not connected" within about 10 seconds. Devices with a random MAC address are usually phones that sleep, so unless you turn on notifications for them, they move only after three full passes in a row without a response (about 20 to 30 seconds). Sleeping devices often miss a few passes, so one that returns with the same IP within 2 minutes keeps its old place and is not marked NEW. If its IP has changed, it is marked NEW right away.
 
 ## Limitations
 
@@ -67,7 +67,7 @@ After three passes in a row without a response, a device moves to "Not connected
 - **Vendor names** may refer to the maker of the network chip or module rather than the product.
 - **Hostnames** appear only if the device answers over mDNS or NetBIOS, or the router's DNS knows the name. By default, ESP-IDF's mDNS doesn't answer lookups by address; enable `CONFIG_MDNS_RESPOND_REVERSE_QUERIES` in the firmware.
 - **SSH, Telnet and HTTP labels** mean the default port (22, 23 or 80) accepts connections. The widget doesn't check whether you can log in, and can't find services on other ports. It checks four times in the first 3 minutes or so after a device connects, then every 30 minutes, so recent changes may show up late.
-- **Disconnect notices** appear after three missed passes, about 20 to 30 seconds after the device is really gone. A board that reboots faster than that and keeps its IP is not reported. Devices that sleep, such as phones, may cause frequent notices.
+- **Disconnect notices** take about 10 seconds on Windows. If every other device on the same adapter is silent too, the problem may be your PC, so the widget waits about 20 to 30 seconds. A board that reboots faster than that and keeps its IP is not reported. Devices that sleep, such as phones, may cause frequent notices.
 - **Devices that block ping** can be in the list and still show 100% loss.
 - **Subnets larger than /22**: only the /24 containing your own address is scanned. To look elsewhere, enter a scan range in the settings.
 - **Scan range**: use `192.0.2.10-50`, `192.0.2.10-192.0.2.50`, `192.0.2.128/25` or `192.0.2.7`, and separate several with commas, up to 4096 addresses in total. Devices outside the range are hidden from the list and return when you clear it. ARP does not cross routers, so a range only works inside subnets your PC is directly connected to.

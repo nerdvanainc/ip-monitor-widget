@@ -6,6 +6,7 @@ using IpMonitor.Platform.Naming;
 using IpMonitor.Platform.Net;
 using IpMonitor.Platform.Ping;
 using IpMonitor.Platform.Probing;
+using IpMonitor.Platform.Sound;
 
 namespace IpMonitor.Platform;
 
@@ -21,6 +22,8 @@ public static class PlatformServices
     public static IHostNameResolver CreateHostNameResolver() => new HostNameResolver();
 
     public static IServiceProber CreateServiceProber() => new TcpServiceProber();
+
+    public static INoticeSound CreateNoticeSound() => NoticeSound.ForThisOS();
 
     public static IPinger CreatePinger() => new SystemPinger();
 

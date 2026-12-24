@@ -136,6 +136,22 @@ public sealed class DeviceTracker
         return changed;
     }
 
+    /// <summary>
+    /// 계속 확인하던 주소가 응답하지 않는다. since 뒤에 다른 길로 응답이 왔으면 버린다. 바뀌었으면 true.
+    /// </summary>
+    public bool Lose(MacAddress mac, IPAddress ip, DateTimeOffset since)
+    {
+        lock (gate)
+        {
+            if (!devices.TryGetValue(mac, out var d) || d.State != State.Online || d.LastSeen >= since
+                || d.Addresses.Find(a => a.Ip.Equals(ip)) is not { } address) return false;
+            address.Misses = MissLimit;
+            if (d.Addresses.All(a => a.Misses >= MissLimit)) d.State = State.Disconnected; // 마지막 IP는 남긴다
+            else d.Addresses.Remove(address);
+            return true;
+        }
+    }
+
     public bool CompleteSweep(IReadOnlyList<ScanTarget> completed, DateTimeOffset now)
     {
         if (completed.Count == 0) return false;

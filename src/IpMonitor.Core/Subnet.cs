@@ -52,7 +52,7 @@ public static class Subnet
     }
 
     /// <summary>실제로 훑는 범위 안인지. 잘린 대역은 /24만, 범위를 정했으면 그 안만 해당한다.</summary>
-    internal static bool IsSwept(ScanTarget t, IPAddress address)
+    public static bool IsSwept(ScanTarget t, IPAddress address)
         => Contains(t, address, ScannedPrefix(t)) && t.Ranges?.Contains(address) != false;
 
     internal static string SweptRange(ScanTarget t)

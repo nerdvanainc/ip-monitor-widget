@@ -15,7 +15,7 @@ using IpMonitor.Core.Vendors;
 namespace IpMonitor.App.ViewModels;
 
 /// <summary>화면에 띄울 접속 또는 끊김 알림. 문구는 이미 화면 언어로 되어 있다.</summary>
-public sealed record DeviceNotice(MacAddress Mac, bool Connected, string Name, string Text);
+public sealed record DeviceNotice(MacAddress Mac, bool Connected, string Name, string Text, string Detail);
 
 /// <summary>
 /// 위젯 화면의 상태. 스캐너 사건은 작업 스레드에서 받아 추적기에 넣고, 화면은 잠깐 모았다가 화면 스레드에서 고친다.
@@ -44,6 +44,7 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
     private volatile bool _disposed;
     // 조정 스레드가 읽으므로 고치지 않고 통째로 바꾼다
     private volatile IReadOnlyDictionary<string, bool> _choices;
+    private volatile HashSet<string> _notify; // 확인 스레드도 읽는다. Data.Notify의 사본이다
     private volatile ScanRanges? _ranges;
     private volatile ScanStatus? _latestStatus;
     private volatile bool _scanFailed;
@@ -78,6 +79,7 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
         _recovered = dataRecovered;
         _loadFailed = loadFailed;
         _choices = new Dictionary<string, bool>(Data.Settings.Interfaces);
+        _notify = [.. Data.Notify];
         if (ScanRanges.TryParse(Data.Settings.ScanRange, out var ranges)) _ranges = ranges;
         _language = Strings.ResolveLanguage(Data.Settings.Language, culture);
         _texts = RowTexts.For(_language);
@@ -96,6 +98,7 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
 
         feed.Threads = Data.Settings.ScanThreads;
         feed.DeviceSeen += OnDeviceSeen;
+        feed.DeviceLost += OnDeviceLost;
         feed.SweepCompleted += OnSweepCompleted;
         feed.StatusChanged += OnStatusChanged;
         Rebuild();
@@ -206,6 +209,31 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
         ScheduleRefresh();
     }
 
+    private void OnDeviceLost(MacAddress mac, IPAddress ip, DateTimeOffset since)
+    {
+        if (!_tracker.Lose(mac, ip, since)) return;
+        _saver?.MarkDirty();
+        ScheduleRefresh();
+    }
+
+    /// <summary>
+    /// 짧은 주기로 확인할 주소. 아무 스레드에서나 부른다. 랜덤 MAC은 대개 절전하며 응답을 거르는
+    /// 스마트폰이라, 사용자가 알림을 켠 것이 아니면 빼고 전체 스캔의 느긋한 판정에 맡긴다.
+    /// </summary>
+    public IReadOnlyList<WatchItem> WatchList()
+    {
+        if (_latestStatus?.Targets is not { Count: > 0 } targets) return [];
+        var notify = _notify;
+        var items = new List<WatchItem>();
+        foreach (var d in _tracker.Snapshot())
+        {
+            if (!d.IsOnline || (d.Mac.IsLocallyAdministered && !notify.Contains(d.Mac.ToString()))) continue;
+            foreach (var ip in d.Addresses)
+                if (targets.FirstOrDefault(t => Subnet.IsSwept(t, ip)) is { } target) items.Add(new WatchItem(target, ip, d.Mac));
+        }
+        return items;
+    }
+
     private void OnStatusChanged(ScanStatus status)
     {
         // 실패 표시는 한 바퀴가 성공할 때까지 둔다. 다음 바퀴가 시작됐다고 지우면 깜박인다
@@ -268,9 +296,12 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
             var mac = device.Mac.ToString();
             if (!Data.Notify.Contains(mac)) continue;
             var name = StoredAlias(device.Mac) is { Length: > 0 } alias ? alias : device.HostName ?? mac;
+            // 제목에 이미 쓴 것은 되풀이하지 않는다
+            var ids = string.Join(" · ", new[] { mac == name ? null : mac, VendorOf(device.Mac) }.Where(p => !string.IsNullOrWhiteSpace(p)));
+            var detail = string.Join("\n", new[] { device.HostName == name ? null : device.HostName, ids }.Where(p => !string.IsNullOrEmpty(p)));
             var text = Strings.Get(connected ? "notice.connected" : "notice.disconnected", _language);
             if (device.Addresses.Count > 0) text += " · " + device.Addresses[0];
-            DeviceNotified?.Invoke(new DeviceNotice(device.Mac, connected, name, text));
+            DeviceNotified?.Invoke(new DeviceNotice(device.Mac, connected, name, text, detail));
         }
     }
 
@@ -278,9 +309,13 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
     public void ToggleNotify(RowViewModel row)
     {
         if (!Data.Notify.Remove(row.MacText)) Data.Notify.Add(row.MacText);
+        _notify = [.. Data.Notify];
         row.IsNotifying = Data.Notify.Contains(row.MacText);
         Persist();
     }
+
+    private string? VendorOf(MacAddress mac)
+        => mac.IsLocallyAdministered ? Strings.Get("widget.random_mac", _language) : _vendors.Find(mac);
 
     private void Fill(RowViewModel row, DeviceView view, DateTimeOffset now, TimeSpan window)
     {
@@ -296,9 +331,8 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
         row.IsHighlighted = view.IsOnline && !view.IsBaseline && now - view.ConnectedAt < window;
         if (!row.IsEditing) row.Alias = StoredAlias(view.Mac);
 
-        var vendor = view.Mac.IsLocallyAdministered ? Strings.Get("widget.random_mac", _language) : _vendors.Find(view.Mac);
         var time = TimeLabel.Format(view.IsOnline ? view.ConnectedAt : view.LastSeen, now, _language);
-        row.Line2 = string.Join(" · ", new[] { row.MacText, vendor, time }.Where(p => !string.IsNullOrWhiteSpace(p)));
+        row.Line2 = string.Join(" · ", new[] { row.MacText, VendorOf(view.Mac), time }.Where(p => !string.IsNullOrWhiteSpace(p)));
     }
 
     // 그대로 있는 줄은 같은 화면 요소를 유지하도록 옮기거나 끼워 넣기만 한다
@@ -523,6 +557,13 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
         Rebuild();
     }
 
+    public void SetNotifySound(bool value)
+    {
+        if (Data.Settings.NotifySound == value) return;
+        Data.Settings.NotifySound = value;
+        Persist();
+    }
+
     public void SetAlwaysOnTop(bool value)
     {
         if (Data.Settings.AlwaysOnTop == value) return;
@@ -611,6 +652,7 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
         _names?.Dispose();
         _services?.Dispose();
         _feed.DeviceSeen -= OnDeviceSeen;
+        _feed.DeviceLost -= OnDeviceLost;
         _feed.SweepCompleted -= OnSweepCompleted;
         _feed.StatusChanged -= OnStatusChanged;
         _refreshTimer.Dispose();

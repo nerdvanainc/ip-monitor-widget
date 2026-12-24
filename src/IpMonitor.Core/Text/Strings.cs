@@ -42,6 +42,7 @@ public static class Strings
         ["service.ssh_tip"] = ("SSH 포트(22)가 열려 있습니다", "SSH port (22) is open"),
         ["service.telnet_tip"] = ("TELNET 포트(23)가 열려 있습니다", "Telnet port (23) is open"),
         ["service.http_tip"] = ("HTTP 포트(80)가 열려 있습니다. 클릭하면 브라우저로 엽니다", "HTTP port (80) is open. Click to open it in the browser"),
+        ["settings.notify_sound"] = ("접속/끊김 알림에 소리 내기", "Play a sound with connection notifications"),
         ["settings.check_services"] = ("SSH, TELNET, HTTP 포트 확인", "Check SSH, Telnet and HTTP ports"),
         ["menu.copy_host"] = ("호스트 이름 복사", "Copy hostname"),
         ["menu.open_browser"] = ("브라우저로 열기 (http)", "Open in browser (http)"),

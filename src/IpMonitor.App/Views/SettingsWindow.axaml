@@ -10,6 +10,7 @@
         <StackPanel Margin="16">
             <CheckBox x:Name="AlwaysOnTopBox" Click="AlwaysOnTop_Click"/>
             <CheckBox x:Name="ServicesBox" Click="Services_Click"/>
+            <CheckBox x:Name="SoundBox" Click="Sound_Click"/>
             <CheckBox x:Name="AutoStartBox" Click="AutoStart_Click"/>
             <TextBlock Classes="error" Text="{Binding AutoStartError}" IsVisible="{Binding AutoStartError.Length}"/>
 

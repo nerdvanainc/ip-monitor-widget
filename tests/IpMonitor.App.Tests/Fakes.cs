@@ -17,6 +17,7 @@ internal sealed class FakeFeed : IScanFeed
 {
     public event Action<MacAddress, IPAddress, DateTimeOffset>? DeviceSeen;
     public event Action<IReadOnlyList<ScanTarget>, DateTimeOffset>? SweepCompleted;
+    public event Action<MacAddress, IPAddress, DateTimeOffset>? DeviceLost;
     public event Action<ScanStatus>? StatusChanged;
     public int Threads { get; set; } = 128;
     public int Rescans { get; private set; }
@@ -25,6 +26,7 @@ internal sealed class FakeFeed : IScanFeed
     public void Dispose() { }
     public void See(MacAddress mac, string ip, DateTimeOffset now) => DeviceSeen?.Invoke(mac, IPAddress.Parse(ip), now);
     public void Sweep(IReadOnlyList<ScanTarget> targets, DateTimeOffset now) => SweepCompleted?.Invoke(targets, now);
+    public void Lose(MacAddress mac, string ip, DateTimeOffset since) => DeviceLost?.Invoke(mac, IPAddress.Parse(ip), since);
     public void Status(ScanStatus status) => StatusChanged?.Invoke(status);
 }
 

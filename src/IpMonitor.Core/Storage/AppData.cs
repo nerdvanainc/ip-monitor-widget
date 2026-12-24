@@ -19,6 +19,8 @@ public sealed class AppSettings
     public string ScanRange { get; set; } = "";
     /// <summary>SSH, TELNET, HTTP 포트가 열렸는지 확인한다.</summary>
     public bool CheckServices { get; set; } = true;
+    /// <summary>접속/끊김 알림에 소리를 함께 낸다.</summary>
+    public bool NotifySound { get; set; } = true;
     public int ScanThreads { get; set; } = 128;
     /// <summary>어댑터 ID별 선택. 없는 어댑터는 기본 규칙을 따른다.</summary>
     public Dictionary<string, bool> Interfaces { get; set; } = new();

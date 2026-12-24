@@ -65,6 +65,7 @@ internal sealed class DemoFeed(TimeProvider time) : IScanFeed
 {
     public event Action<MacAddress, IPAddress, DateTimeOffset>? DeviceSeen;
     public event Action<IReadOnlyList<ScanTarget>, DateTimeOffset>? SweepCompleted { add { } remove { } }
+    public event Action<MacAddress, IPAddress, DateTimeOffset>? DeviceLost { add { } remove { } }
     public event Action<ScanStatus>? StatusChanged;
     public int Threads { get; set; } = 128;
 
