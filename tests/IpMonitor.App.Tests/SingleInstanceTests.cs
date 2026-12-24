@@ -29,6 +29,20 @@ public sealed class SingleInstanceTests : IDisposable
     }
 
     [Fact]
+    public void Messages_sent_back_to_back_are_not_lost()
+    {
+        // Unix에서는 수신 소켓을 닫았다 다시 여는 틈에 들어온 연결이 버려질 수 있다
+        using var first = SingleInstance.TryAcquire(dir)!;
+        var received = new System.Collections.Concurrent.BlockingCollection<string>();
+        first.Listen(received.Add);
+        for (var i = 0; i < 300; i++)
+        {
+            Assert.True(SingleInstance.Send(dir, SingleInstance.Show, TimeSpan.FromSeconds(3)));
+            Assert.True(received.TryTake(out _, TimeSpan.FromSeconds(3)), $"message {i} was lost");
+        }
+    }
+
+    [Fact]
     public void Leftover_lock_file_from_a_crash_is_not_a_problem()
     {
         Directory.CreateDirectory(dir);

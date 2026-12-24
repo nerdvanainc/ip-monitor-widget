@@ -97,9 +97,12 @@ public sealed class SingleInstance : IDisposable
                     length += read;
                 var command = Encoding.ASCII.GetString(buffer, 0, length);
                 if (command is Show or Quit) handler(command);
+                // 닫지 않고 연결만 끊는다. Unix에서 닫으면 그사이 대기열에 들어온 연결이 버려진다
+                server.Disconnect();
+                continue;
             }
             catch (OperationCanceledException) { }
-            catch (IOException e)
+            catch (Exception e) when (e is IOException or InvalidOperationException)
             {
                 System.Diagnostics.Trace.TraceWarning("Instance pipe error: {0}", e.Message);
             }
