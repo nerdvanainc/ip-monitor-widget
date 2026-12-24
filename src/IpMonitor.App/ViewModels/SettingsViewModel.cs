@@ -42,7 +42,8 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
     private readonly Func<string, bool>? _registerHotkey;
     private readonly VendorUpdate _update;
     private CancellationTokenSource? _cancel;
-    private string _highlightText, _threadsText, _hotkeyText;
+    private string? _rangeErrorKey;
+    private string _rangeText, _highlightText, _threadsText, _hotkeyText;
     private string? _hotkeyErrorKey, _autoStartErrorKey, _vendorMessageKey;
     private bool _autoStartEnabled, _isUpdating;
     private double _vendorProgress;
@@ -58,6 +59,7 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
         _update = update;
         _highlightText = Number(vm.Data.Settings.HighlightMinutes);
         _threadsText = Number(vm.Data.Settings.ScanThreads);
+        _rangeText = vm.Data.Settings.ScanRange;
         _hotkeyText = vm.Data.Settings.Hotkey;
         if (vm.HotkeyFailed && registerHotkey is not null) _hotkeyErrorKey = "settings.hotkey_conflict";
         ReloadAutoStart();
@@ -76,6 +78,8 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
 
     public string HighlightText => _highlightText;
     public string ThreadsText => _threadsText;
+    public string RangeText => _rangeText;
+    public string RangeError => Optional(_rangeErrorKey);
     public string HotkeyText => _hotkeyText;
     public bool HotkeyAvailable => _registerHotkey is not null;
     public string HotkeyError => Optional(_hotkeyErrorKey);
@@ -119,6 +123,24 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
             _vm.SetScanThreads(Math.Clamp(n, MinThreads, MaxThreads));
         _threadsText = Number(_vm.Data.Settings.ScanThreads);
         Raise(nameof(ThreadsText));
+    }
+
+    /// <summary>형식이 틀리면 적용하지 않고, 고칠 수 있게 입력은 그대로 둔다.</summary>
+    public void CommitRange(string? text)
+    {
+        _rangeText = (text ?? "").Trim();
+        if (!_vm.SetScanRange(_rangeText)) _rangeErrorKey = "settings.range_invalid";
+        else CheckRange();
+        Raise(nameof(RangeText));
+        Raise(nameof(RangeError));
+    }
+
+    private void CheckRange()
+    {
+        // 잘못 적어 둔 입력에 대한 안내는 고칠 때까지 남긴다
+        if (_rangeErrorKey == "settings.range_invalid" && !ScanRanges.TryParse(_rangeText, out _)) return;
+        _rangeErrorKey = _vm.IsRangeOutside(_adapterSource()) ? "settings.range_outside" : null;
+        Raise(nameof(RangeError));
     }
 
     /// <summary>형식이 틀리거나 등록에 실패하면 이전 단축키를 유지하고 다시 등록한다.</summary>
@@ -181,6 +203,7 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
     /// <summary>어댑터 하나에 주소가 여럿이면 한 줄로 묶는다.</summary>
     public void ReloadAdapters()
     {
+        CheckRange();
         var choices = _vm.Data.Settings.Interfaces;
         var wanted = new List<AdapterItem>();
         foreach (var group in _adapterSource().GroupBy(t => t.InterfaceId))
@@ -189,7 +212,11 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
             var detail = string.Join(", ", group.Select(Subnet.Cidr).Distinct());
             if (first.IsVirtual) detail += " · " + T("settings.virtual");
             var on = choices.TryGetValue(group.Key, out var chosen) ? chosen : !first.IsVirtual;
-            wanted.Add(new AdapterItem(group.Key, first.Name, detail, on, _vm.SetInterface));
+            wanted.Add(new AdapterItem(group.Key, first.Name, detail, on, (id, enabled) =>
+            {
+                _vm.SetInterface(id, enabled);
+                CheckRange(); // 범위에 닿는지는 고른 어댑터에 달려 있다
+            }));
         }
         // 바뀐 것이 없으면 그대로 둔다. 창을 누르는 순간 다시 채우면 첫 클릭이 사라진다
         if (wanted.Select(a => (a.Id, a.Name, a.Detail, a.IsChecked))

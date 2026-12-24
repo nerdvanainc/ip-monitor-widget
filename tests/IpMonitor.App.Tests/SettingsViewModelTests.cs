@@ -29,6 +29,37 @@ public class SettingsViewModelTests
     }
 
     [Fact]
+    public void Scan_range_applies_at_once_and_bad_input_changes_nothing()
+    {
+        using var s = Create();
+        h.See(MacA, "192.0.2.21");
+        h.See(MacB, "192.0.2.90");
+        s.CommitRange(" 192.0.2.20-30 ");
+        Assert.Equal("", s.RangeError);
+        Assert.Equal(1, h.Feed.Rescans);
+        Assert.Equal(MacA, Assert.Single(h.Vm.Connected).Mac); // 범위 밖은 숨긴다
+        Assert.Equal(11, Subnet.Hosts(h.Vm.SelectTargets([Lan, Wsl]).Single(), out _).Count);
+
+        s.CommitRange("192.0.2.30-20");
+        Assert.NotEqual("", s.RangeError);
+        Assert.Equal("192.0.2.30-20", s.RangeText); // 고칠 수 있게 남긴다
+        Assert.Equal("192.0.2.20-30", h.Vm.Data.Settings.ScanRange);
+
+        s.CommitRange("198.51.100.5");
+        Assert.Contains("outside", s.RangeError);
+        Assert.Empty(h.Vm.SelectTargets([Lan, Wsl]));
+
+        s.CommitRange("192.0.2.20-30");
+        Assert.Equal("", s.RangeError);
+        foreach (var a in s.Adapters.ToList()) a.IsChecked = false; // 닿는 어댑터가 없어지면 바로 알린다
+        Assert.Contains("outside", s.RangeError);
+
+        s.CommitRange("");
+        Assert.Equal("", s.RangeError);
+        Assert.Equal(2, h.Vm.Connected.Count);
+    }
+
+    [Fact]
     public void Adapters_show_cidr_and_virtual_mark_and_apply_at_once()
     {
         using var s = Create();

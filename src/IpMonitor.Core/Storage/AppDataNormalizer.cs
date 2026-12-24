@@ -39,6 +39,7 @@ internal static class AppDataNormalizer
         s.ScanThreads = Math.Clamp(s.ScanThreads, 16, 256);
         if (s.Language is not ("auto" or "ko" or "en")) s.Language = defaults.Language;
         if (string.IsNullOrWhiteSpace(s.Hotkey)) s.Hotkey = defaults.Hotkey;
+        s.ScanRange = ScanRanges.TryParse(s.ScanRange, out var ranges) && ranges is not null ? s.ScanRange.Trim() : "";
         s.Left = Coordinate(s.Left);
         s.Top = Coordinate(s.Top);
         s.Width = Size(s.Width);

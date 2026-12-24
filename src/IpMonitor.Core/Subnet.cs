@@ -27,6 +27,15 @@ public static class Subnet
             last--;
         }
 
+        if (t.Ranges is { } ranges)
+        {
+            var chosen = new List<IPAddress>();
+            foreach (var r in ranges.Items)
+                for (ulong a = Math.Max(first, r.First); a <= Math.Min(last, r.Last); a++)
+                    if (a != local) chosen.Add(FromUInt((uint)a));
+            return chosen;
+        }
+
         var hosts = new List<IPAddress>((int)(last - first) + 1);
         for (ulong a = first; a <= last; a++)
             if (a != local) hosts.Add(FromUInt((uint)a));
@@ -42,8 +51,9 @@ public static class Subnet
         return $"{FromUInt(ToUInt(t.LocalAddress) & Mask(prefix))}/{prefix}";
     }
 
-    /// <summary>실제로 훑는 범위 안인지. 잘린 대역은 /24만 해당한다.</summary>
-    internal static bool IsSwept(ScanTarget t, IPAddress address) => Contains(t, address, ScannedPrefix(t));
+    /// <summary>실제로 훑는 범위 안인지. 잘린 대역은 /24만, 범위를 정했으면 그 안만 해당한다.</summary>
+    internal static bool IsSwept(ScanTarget t, IPAddress address)
+        => Contains(t, address, ScannedPrefix(t)) && t.Ranges?.Contains(address) != false;
 
     internal static string SweptRange(ScanTarget t)
     {
@@ -55,7 +65,8 @@ public static class Subnet
     private static int ScannedPrefix(ScanTarget t)
     {
         var prefix = Math.Clamp(t.PrefixLength, 0, 32);
-        return prefix < WidestScannedPrefix ? 24 : prefix;
+        // 범위를 정했으면 크기가 이미 제한되어 있어 줄일 필요가 없다
+        return prefix < WidestScannedPrefix && t.Ranges is null ? 24 : prefix;
     }
 
     private static bool Contains(ScanTarget t, IPAddress address, int prefix)
@@ -63,11 +74,18 @@ public static class Subnet
            && address.AddressFamily == AddressFamily.InterNetwork
            && (ToUInt(address) & Mask(prefix)) == (ToUInt(t.LocalAddress) & Mask(prefix));
 
-    private static uint Mask(int prefix) => prefix == 0 ? 0 : uint.MaxValue << (32 - prefix);
+    internal static uint Mask(int prefix) => prefix == 0 ? 0 : uint.MaxValue << (32 - prefix);
+
+    internal static bool TryToUInt(IPAddress a, out uint value)
+    {
+        var ok = a.AddressFamily == AddressFamily.InterNetwork;
+        value = ok ? ToUInt(a) : 0;
+        return ok;
+    }
 
     private static uint ToUInt(IPAddress a) => BinaryPrimitives.ReadUInt32BigEndian(a.GetAddressBytes());
 
-    private static IPAddress FromUInt(uint v)
+    internal static IPAddress FromUInt(uint v)
     {
         var bytes = new byte[4];
         BinaryPrimitives.WriteUInt32BigEndian(bytes, v);

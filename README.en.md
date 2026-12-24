@@ -48,7 +48,7 @@ Get the file for your OS from the [Releases page](https://github.com/nerdvanainc
 | Ping | Click PING on the card |
 | Copy the MAC or hostname, open in a browser, check name and services again, forget a device | Right-click the card |
 | Hide and reopen the window | Hide it with ✕ and reopen it from the tray icon. On Windows, `Ctrl+Alt+Shift+I` also works |
-| Choose adapters, thread count, port checks, vendor list | Open the settings (⚙) |
+| Set the scan range, adapters, thread count, port checks, vendor list | Open the settings (⚙) |
 
 Run with `--demo` to try the interface with made-up devices and no network access.
 
@@ -66,7 +66,8 @@ After three passes in a row without a response, a device moves to "Not connected
 - **Hostnames** appear only if the device answers over mDNS or NetBIOS, or the router's DNS knows the name. By default, ESP-IDF's mDNS doesn't answer lookups by address; enable `CONFIG_MDNS_RESPOND_REVERSE_QUERIES` in the firmware.
 - **SSH, Telnet and HTTP labels** mean the default port (22, 23 or 80) accepts connections. The widget doesn't check whether you can log in, and can't find services on other ports. It checks four times in the first 3 minutes or so after a device connects, then every 30 minutes, so recent changes may show up late.
 - **Devices that block ping** can be in the list and still show 100% loss.
-- **Subnets larger than /22**: only the /24 containing your own address is scanned.
+- **Subnets larger than /22**: only the /24 containing your own address is scanned. To look elsewhere, enter a scan range in the settings.
+- **Scan range**: use `192.0.2.10-50`, `192.0.2.10-192.0.2.50`, `192.0.2.128/25` or `192.0.2.7`, and separate several with commas, up to 4096 addresses in total. Devices outside the range are hidden from the list and return when you clear it. ARP does not cross routers, so a range only works inside subnets your PC is directly connected to.
 - **macOS and Linux** read the system's ARP table, so disconnections may be noticed late. macOS may take longer.
 - The widget sends ARP requests continuously, which security systems on a company or institutional network may flag as scanning. Use it on networks you manage or have permission to scan.
 

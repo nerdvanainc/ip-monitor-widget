@@ -40,6 +40,7 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
     private volatile bool _disposed;
     // 조정 스레드가 읽으므로 고치지 않고 통째로 바꾼다
     private volatile IReadOnlyDictionary<string, bool> _choices;
+    private volatile ScanRanges? _ranges;
     private volatile ScanStatus? _latestStatus;
     private volatile bool _scanFailed;
 
@@ -73,6 +74,7 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
         _recovered = dataRecovered;
         _loadFailed = loadFailed;
         _choices = new Dictionary<string, bool>(Data.Settings.Interfaces);
+        if (ScanRanges.TryParse(Data.Settings.ScanRange, out var ranges)) _ranges = ranges;
         _language = Strings.ResolveLanguage(Data.Settings.Language, culture);
         _texts = RowTexts.For(_language);
         if (save is not null)
@@ -218,7 +220,7 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
         => _time.CreateTimer(_ => { if (!_disposed) Post(() => { if (!_disposed) onUi(); }); },
             null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
 
-    public IReadOnlyList<ScanTarget> SelectTargets(IReadOnlyList<ScanTarget> all) => TargetSelection.Apply(all, _choices);
+    public IReadOnlyList<ScanTarget> SelectTargets(IReadOnlyList<ScanTarget> all) => TargetSelection.Apply(all, _choices, _ranges);
 
     // ---- 목록 ----
 
@@ -238,6 +240,8 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
         var alive = new HashSet<MacAddress>();
         foreach (var view in _tracker.Snapshot())
         {
+            // 범위 밖은 더 확인하지 않아 상태가 낡으므로 보이지 않게 한다. 기록은 남아 범위를 풀면 돌아온다
+            if (_ranges is { } ranges && view.Addresses.Count > 0 && !view.Addresses.Any(ranges.Contains)) continue;
             alive.Add(view.Mac);
             if (!_rows.TryGetValue(view.Mac, out var row)) _rows[view.Mac] = row = new RowViewModel(view.Mac);
             Fill(row, view, now, window);
@@ -295,10 +299,10 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
     private void UpdateStatus()
     {
         var status = _latestStatus;
-        SubnetText = status is null ? "" : string.Join(", ", status.Targets.Select(Subnet.Cidr).Distinct());
+        SubnetText = status is null ? "" : _ranges is not null ? Data.Settings.ScanRange : string.Join(", ", status.Targets.Select(Subnet.Cidr).Distinct());
 
         var keys = new List<string>();
-        if (status?.State == ScanState.NoNetwork) keys.Add("widget.status.no_network");
+        if (status?.State == ScanState.NoNetwork) keys.Add(_ranges is null ? "widget.status.no_network" : "widget.status.range_unreachable");
         else if (_scanFailed) keys.Add("widget.status.scan_failed");
         if (status?.Truncated == true) keys.Add("widget.status.truncated");
         if (_loadFailed) keys.Add("widget.status.load_failed");
@@ -515,6 +519,24 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
         Persist();
         _feed.RequestRescan();
     }
+
+    /// <summary>스캔 범위를 바꾼다. 형식이 틀리면 그대로 두고 false.</summary>
+    public bool SetScanRange(string text)
+    {
+        if (!ScanRanges.TryParse(text, out var ranges)) return false;
+        text = ranges is null ? "" : text.Trim();
+        if (Data.Settings.ScanRange == text) return true;
+        Data.Settings.ScanRange = text;
+        _ranges = ranges;
+        Persist();
+        Rebuild();
+        _feed.RequestRescan();
+        return true;
+    }
+
+    /// <summary>범위의 일부가 선택한 어댑터로는 닿지 않는 곳인지.</summary>
+    public bool IsRangeOutside(IReadOnlyList<ScanTarget> adapters)
+        => _ranges is { } ranges && !ranges.IsWithin(TargetSelection.Apply(adapters, _choices));
 
     public void SaveBounds(double left, double top, double width, double height)
     {

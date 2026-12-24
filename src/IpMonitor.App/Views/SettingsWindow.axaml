@@ -28,6 +28,11 @@
             <TextBlock x:Name="ThreadsLabel" Margin="0,10,0,4"/>
             <TextBox x:Name="ThreadsBox" Width="90" HorizontalAlignment="Left" MaxLength="4"/>
 
+            <TextBlock x:Name="RangeLabel" Margin="0,10,0,4"/>
+            <TextBox x:Name="RangeBox" MaxLength="1000"/>
+            <TextBlock x:Name="RangeHint" Classes="muted small" Margin="0,4,0,0" TextWrapping="Wrap"/>
+            <TextBlock Classes="error" Text="{Binding RangeError}" IsVisible="{Binding RangeError.Length}"/>
+
             <TextBlock x:Name="AdaptersLabel" Classes="section"/>
             <TextBlock x:Name="AdaptersEmpty" Classes="muted" IsVisible="{Binding HasNoAdapters}"/>
             <ItemsControl ItemsSource="{Binding Adapters}">

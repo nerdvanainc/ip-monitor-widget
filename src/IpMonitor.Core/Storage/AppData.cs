@@ -15,6 +15,8 @@ public sealed class AppSettings
     public double? Width { get; set; }
     public double? Height { get; set; }
     public bool DisconnectedExpanded { get; set; }
+    /// <summary>스캔 범위(ScanRanges 형식). 비어 있으면 어댑터의 대역 전체다.</summary>
+    public string ScanRange { get; set; } = "";
     /// <summary>SSH, TELNET, HTTP 포트가 열렸는지 확인한다.</summary>
     public bool CheckServices { get; set; } = true;
     public int ScanThreads { get; set; } = 128;

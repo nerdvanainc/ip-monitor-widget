@@ -4,7 +4,11 @@ namespace IpMonitor.Core;
 
 /// <summary>스캔할 수 있는 네트워크 어댑터의 IPv4 주소 하나.</summary>
 public sealed record ScanTarget(
-    string InterfaceId, string Name, IPAddress LocalAddress, int PrefixLength, bool HasGateway, bool IsVirtual);
+    string InterfaceId, string Name, IPAddress LocalAddress, int PrefixLength, bool HasGateway, bool IsVirtual)
+{
+    /// <summary>사용자가 정한 범위. null이면 대역 전체다.</summary>
+    public ScanRanges? Ranges { get; init; }
+}
 
 /// <summary>어댑터 조회와 변경 알림. Changed는 임의의 스레드에서 올 수 있다.</summary>
 public interface INetworkInterfaces : IDisposable

@@ -25,7 +25,7 @@ public partial class SettingsWindow : Window
         _demo = demo;
         InitializeComponent();
         DataContext = sv;
-        foreach (var box in new[] { HighlightBox, ThreadsBox, HotkeyBox })
+        foreach (var box in new[] { HighlightBox, ThreadsBox, RangeBox, HotkeyBox })
         {
             box.LostFocus += (_, _) => Commit(box);
             box.KeyDown += (_, e) =>
@@ -58,6 +58,8 @@ public partial class SettingsWindow : Window
         LanguageLabel.Text = T("settings.language");
         HotkeyLabel.Text = T("settings.hotkey");
         ThreadsLabel.Text = T("settings.threads");
+        RangeLabel.Text = T("settings.range");
+        RangeHint.Text = T("settings.range_hint");
         AdaptersLabel.Text = T("settings.adapters");
         AdaptersEmpty.Text = T("settings.adapters_empty");
         VendorsLabel.Text = T("settings.vendors");
@@ -86,6 +88,7 @@ public partial class SettingsWindow : Window
         // 입력 중인 칸은 덮어쓰지 않는다
         if (!HighlightBox.IsFocused) HighlightBox.Text = _sv.HighlightText;
         if (!ThreadsBox.IsFocused) ThreadsBox.Text = _sv.ThreadsText;
+        if (!RangeBox.IsFocused) RangeBox.Text = _sv.RangeText;
         if (!HotkeyBox.IsFocused) HotkeyBox.Text = _sv.HotkeyText;
     }
 
@@ -96,6 +99,7 @@ public partial class SettingsWindow : Window
             case "": ApplyStrings(); break;
             case nameof(SettingsViewModel.HighlightText): HighlightBox.Text = _sv.HighlightText; break;
             case nameof(SettingsViewModel.ThreadsText): ThreadsBox.Text = _sv.ThreadsText; break;
+            case nameof(SettingsViewModel.RangeText): RangeBox.Text = _sv.RangeText; break;
             case nameof(SettingsViewModel.HotkeyText): HotkeyBox.Text = _sv.HotkeyText; break;
             case nameof(SettingsViewModel.AutoStartEnabled): AutoStartBox.IsChecked = _sv.AutoStartEnabled; break;
         }
@@ -105,6 +109,7 @@ public partial class SettingsWindow : Window
     {
         if (box == HighlightBox) _sv.CommitHighlight(box.Text);
         else if (box == ThreadsBox) _sv.CommitThreads(box.Text);
+        else if (box == RangeBox) _sv.CommitRange(box.Text);
         // 고치지 않았으면 다시 검사하지 않는다. 포커스 이동만으로 오류 표시가 지워지지 않게 한다
         else if ((box.Text ?? "").Trim() != _sv.HotkeyText || _sv.Widget.HotkeyFailed) _sv.CommitHotkey(box.Text);
     }
@@ -113,6 +118,7 @@ public partial class SettingsWindow : Window
     {
         Commit(HighlightBox);
         Commit(ThreadsBox);
+        Commit(RangeBox);
         if ((HotkeyBox.Text ?? "").Trim() != _sv.HotkeyText) Commit(HotkeyBox);
     }
 
