@@ -115,12 +115,32 @@ public class DeviceTrackerTests
         var t = new DeviceTracker([], true);
         t.Observe(Mac(1), Ip(10), At(0));
         for (var i = 1; i <= 4; i++) t.CompleteSweep(Lan, At(i));
-        Assert.True(t.Observe(Mac(1), Ip(10), At(100)));
+        Assert.True(t.Observe(Mac(1), Ip(10), At(300)));
         var d = View(t, 1);
         Assert.True(d.IsOnline);
         Assert.False(d.IsBaseline);
-        Assert.Equal(At(100), d.ConnectedAt);
+        Assert.Equal(At(300), d.ConnectedAt);
         Assert.Equal(At(0), d.FirstSeen);
+    }
+
+    // 절전하는 장치는 몇 바퀴씩 응답을 거른다. 그때마다 NEW가 되면 새로 켠 보드가 묻힌다
+    [Theory]
+    [InlineData(119, false, false)] // 같은 IP로 곧 돌아옴: 원래 자리
+    [InlineData(120, false, true)]  // 오래 꺼져 있었음: 새 접속
+    [InlineData(30, true, true)]    // 금방 돌아왔어도 IP가 다르면 알려야 한다
+    public void Brief_absence_on_the_same_address_is_not_a_new_connection(int returnsAt, bool newIp, bool isNew)
+    {
+        var t = new DeviceTracker([], firstRun: false);
+        t.Observe(Mac(1), Ip(10), At(-600));
+        t.CompleteSweep(Lan, At(-599));
+        t.Observe(Mac(1), Ip(10), At(0)); // 마지막 응답
+        for (var i = 0; i < 4; i++) t.CompleteSweep(Lan, At(1 + i * 7));
+        Assert.False(View(t, 1).IsOnline);
+
+        Assert.True(t.Observe(Mac(1), Ip(newIp ? 11 : 10), At(returnsAt)));
+
+        Assert.True(View(t, 1).IsOnline);
+        Assert.Equal(isNew ? At(returnsAt) : At(-600), View(t, 1).ConnectedAt);
     }
 
     [Fact]

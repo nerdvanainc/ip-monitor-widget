@@ -1,0 +1,23 @@
+# Build and unit tests on the three supported OSes. No secrets are used, and no test scans a real network.
+name: tests
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: dotnet build IpMonitor.slnx -c Release
+      - run: dotnet test IpMonitor.slnx -c Release --no-build

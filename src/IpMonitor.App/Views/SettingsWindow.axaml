@@ -1,0 +1,79 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:IpMonitor.App.ViewModels"
+        x:Class="IpMonitor.App.Views.SettingsWindow"
+        x:DataType="vm:SettingsViewModel"
+        Icon="avares://IpMonitorWidget/Assets/icon.ico"
+        Width="460" Height="640" MinWidth="380" MinHeight="420"
+        WindowStartupLocation="CenterScreen">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="16">
+            <CheckBox x:Name="AlwaysOnTopBox" Click="AlwaysOnTop_Click"/>
+            <CheckBox x:Name="AutoStartBox" Click="AutoStart_Click"/>
+            <TextBlock Classes="error" Text="{Binding AutoStartError}" IsVisible="{Binding AutoStartError.Length}"/>
+
+            <TextBlock x:Name="HighlightLabel" Margin="0,8,0,4"/>
+            <TextBox x:Name="HighlightBox" Width="90" HorizontalAlignment="Left" MaxLength="4"/>
+
+            <TextBlock x:Name="LanguageLabel" Margin="0,10,0,4"/>
+            <ComboBox x:Name="LanguageBox" MinWidth="160" SelectionChanged="Language_Changed"/>
+
+            <StackPanel IsVisible="{Binding HotkeyAvailable}">
+                <TextBlock x:Name="HotkeyLabel" Margin="0,10,0,4"/>
+                <TextBox x:Name="HotkeyBox"/>
+                <TextBlock Classes="error" Text="{Binding HotkeyError}" IsVisible="{Binding HotkeyError.Length}" Margin="0,4,0,0"/>
+            </StackPanel>
+
+            <TextBlock x:Name="ThreadsLabel" Margin="0,10,0,4"/>
+            <TextBox x:Name="ThreadsBox" Width="90" HorizontalAlignment="Left" MaxLength="4"/>
+
+            <TextBlock x:Name="AdaptersLabel" Classes="section"/>
+            <TextBlock x:Name="AdaptersEmpty" Classes="muted" IsVisible="{Binding HasNoAdapters}"/>
+            <ItemsControl ItemsSource="{Binding Adapters}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:AdapterItem">
+                        <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Classes="muted small" Text="{Binding Detail}" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </CheckBox>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <TextBlock x:Name="VendorsLabel" Classes="section"/>
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock x:Name="VendorInfoText" Text="{Binding VendorInfo}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                <Panel Grid.Column="1" Margin="8,0,0,0">
+                    <Button x:Name="VendorUpdateButton" IsVisible="{Binding !IsUpdating}" Click="VendorUpdate_Click"/>
+                    <Button x:Name="VendorCancelButton" IsVisible="{Binding IsUpdating}" Click="VendorCancel_Click"/>
+                </Panel>
+            </Grid>
+            <ProgressBar Minimum="0" Maximum="100" Value="{Binding VendorProgress}" IsVisible="{Binding IsUpdating}" Margin="0,6,0,0"/>
+            <TextBlock x:Name="VendorMessage" Text="{Binding VendorMessage}" IsVisible="{Binding VendorMessage.Length}"
+                       TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{StaticResource WarnBrush}"/>
+            <TextBlock x:Name="VendorsNote" Classes="muted small" TextWrapping="Wrap" Margin="0,6,0,0"/>
+
+            <TextBlock x:Name="AliasesLabel" Classes="section"/>
+            <TextBlock x:Name="AliasesEmpty" Classes="muted" IsVisible="{Binding HasNoAliases}"/>
+            <ItemsControl ItemsSource="{Binding Aliases}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:AliasItem">
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,3">
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Alias}" TextWrapping="Wrap"/>
+                                <TextBlock Classes="muted small" Text="{Binding MacText}"/>
+                            </StackPanel>
+                            <Button Grid.Column="1" Classes="outline" Content="{Binding DeleteText}" Margin="8,0,0,0"
+                                    Padding="10,3" VerticalAlignment="Center" Click="DeleteAlias_Click"/>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <Button x:Name="ExitButton" Margin="0,18,0,0" Click="Exit_Click"/>
+            <TextBlock x:Name="DemoNote" Classes="muted small" Margin="0,8,0,0" TextWrapping="Wrap"/>
+        </StackPanel>
+    </ScrollViewer>
+</Window>

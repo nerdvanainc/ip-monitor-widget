@@ -1,0 +1,289 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Globalization;
+using IpMonitor.Core;
+using IpMonitor.Core.Text;
+using IpMonitor.Core.Vendors;
+using IpMonitor.Platform;
+
+namespace IpMonitor.App.ViewModels;
+
+public sealed class AdapterItem(string id, string name, string detail, bool isChecked, Action<string, bool> changed) : ObservableObject
+{
+    private bool _isChecked = isChecked;
+
+    public string Id { get; } = id;
+    public string Name { get; } = name;
+    /// <summary>대역과 가상 표시.</summary>
+    public string Detail { get; } = detail;
+
+    public bool IsChecked
+    {
+        get => _isChecked;
+        set { if (Set(ref _isChecked, value)) changed(Id, value); }
+    }
+}
+
+public sealed record AliasItem(MacAddress Mac, string Alias, string DeleteText)
+{
+    public string MacText => Mac.ToString();
+}
+
+/// <summary>설정 창의 상태와 규칙. 바꾼 값은 바로 위젯에 적용된다.</summary>
+public sealed class SettingsViewModel : ObservableObject, IDisposable
+{
+    private const int MinHighlight = 1, MaxHighlight = 120, MinThreads = 16, MaxThreads = 256;
+
+    public delegate Task<VendorUpdateResult> VendorUpdate(VendorDatabase current, IProgress<double> progress, CancellationToken cancel);
+
+    private readonly WidgetViewModel _vm;
+    private readonly Func<IReadOnlyList<ScanTarget>> _adapterSource;
+    private readonly IAutoStart _autoStart;
+    private readonly Func<string, bool>? _registerHotkey;
+    private readonly VendorUpdate _update;
+    private CancellationTokenSource? _cancel;
+    private string _highlightText, _threadsText, _hotkeyText;
+    private string? _hotkeyErrorKey, _autoStartErrorKey, _vendorMessageKey;
+    private bool _autoStartEnabled, _isUpdating;
+    private double _vendorProgress;
+
+    /// <param name="registerHotkey">null이면 이 OS는 전역 단축키가 없어 설정에서 숨긴다.</param>
+    public SettingsViewModel(WidgetViewModel vm, Func<IReadOnlyList<ScanTarget>> adapters, IAutoStart autoStart,
+        Func<string, bool>? registerHotkey, VendorUpdate update)
+    {
+        _vm = vm;
+        _adapterSource = adapters;
+        _autoStart = autoStart;
+        _registerHotkey = registerHotkey;
+        _update = update;
+        _highlightText = Number(vm.Data.Settings.HighlightMinutes);
+        _threadsText = Number(vm.Data.Settings.ScanThreads);
+        _hotkeyText = vm.Data.Settings.Hotkey;
+        if (vm.HotkeyFailed && registerHotkey is not null) _hotkeyErrorKey = "settings.hotkey_conflict";
+        ReloadAutoStart();
+        ReloadAdapters();
+        ReloadAliases();
+        vm.PropertyChanged += OnWidgetChanged;
+    }
+
+    private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
+    private string T(string key) => Strings.Get(key, _vm.Language);
+    private string Optional(string? key) => key is null ? "" : T(key);
+
+    public WidgetViewModel Widget => _vm;
+    public ObservableCollection<AdapterItem> Adapters { get; } = new();
+    public ObservableCollection<AliasItem> Aliases { get; } = new();
+
+    public string HighlightText => _highlightText;
+    public string ThreadsText => _threadsText;
+    public string HotkeyText => _hotkeyText;
+    public bool HotkeyAvailable => _registerHotkey is not null;
+    public string HotkeyError => Optional(_hotkeyErrorKey);
+    public bool AutoStartEnabled => _autoStartEnabled;
+    public string AutoStartError => Optional(_autoStartErrorKey);
+
+    public bool IsUpdating => _isUpdating;
+    /// <summary>0~100.</summary>
+    public double VendorProgress => _vendorProgress;
+    public string VendorMessage => Optional(_vendorMessageKey);
+    public string VendorInfo => string.Format(CultureInfo.InvariantCulture, T("settings.vendors_info"),
+        _vm.Vendors.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), _vm.Vendors.Count);
+
+    private void OnWidgetChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(WidgetViewModel.Language):
+                ReloadAdapters();
+                ReloadAliases();
+                Raise(""); // 창의 모든 문구를 다시 읽게 한다
+                break;
+            case nameof(WidgetViewModel.Data):
+                ReloadAliases();
+                break;
+        }
+    }
+
+    public void CommitHighlight(string? text)
+    {
+        if (int.TryParse(text?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n))
+            _vm.SetHighlightMinutes(Math.Clamp(n, MinHighlight, MaxHighlight));
+        _highlightText = Number(_vm.Data.Settings.HighlightMinutes);
+        // 값이 그대로여도 입력칸을 확정된 값으로 되돌린다
+        Raise(nameof(HighlightText));
+    }
+
+    public void CommitThreads(string? text)
+    {
+        if (int.TryParse(text?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n))
+            _vm.SetScanThreads(Math.Clamp(n, MinThreads, MaxThreads));
+        _threadsText = Number(_vm.Data.Settings.ScanThreads);
+        Raise(nameof(ThreadsText));
+    }
+
+    /// <summary>형식이 틀리거나 등록에 실패하면 이전 단축키를 유지하고 다시 등록한다.</summary>
+    public void CommitHotkey(string? text)
+    {
+        if (_registerHotkey is null) return;
+        var wanted = (text ?? "").Trim();
+        var old = _vm.Data.Settings.Hotkey;
+        if (wanted == old && !_vm.HotkeyFailed)
+        {
+            _hotkeyText = old;
+        }
+        else if (!HotkeyParser.TryParse(wanted, out _, out _))
+        {
+            _hotkeyText = old;
+            _hotkeyErrorKey = "settings.hotkey_invalid";
+        }
+        else if (_registerHotkey(wanted))
+        {
+            _vm.Data.Settings.Hotkey = _hotkeyText = wanted;
+            _hotkeyErrorKey = null;
+            _vm.HotkeyFailed = false;
+            _vm.Persist();
+        }
+        else
+        {
+            _hotkeyText = old;
+            var restored = wanted != old && _registerHotkey(old);
+            _vm.HotkeyFailed = !restored;
+            _hotkeyErrorKey = restored || wanted == old ? "settings.hotkey_conflict" : "settings.hotkey_restore_failed";
+        }
+        Raise(nameof(HotkeyText));
+        Raise(nameof(HotkeyError));
+    }
+
+    public void ReloadAutoStart()
+    {
+        _autoStartEnabled = ReadAutoStart();
+        Raise(nameof(AutoStartEnabled));
+    }
+
+    private bool ReadAutoStart()
+    {
+        try { return _autoStart.IsEnabled(); }
+        catch (Exception) { return false; }
+    }
+
+    public void SetAutoStart(bool enabled)
+    {
+        bool ok;
+        try { ok = _autoStart.Set(enabled); }
+        catch (Exception) { ok = false; }
+        _autoStartErrorKey = ok ? null : "settings.autostart_error";
+        if (ok) _vm.AutoStartFailed = false;
+        _autoStartEnabled = ok ? enabled : ReadAutoStart();
+        Raise(nameof(AutoStartEnabled));
+        Raise(nameof(AutoStartError));
+    }
+
+    /// <summary>어댑터 하나에 주소가 여럿이면 한 줄로 묶는다.</summary>
+    public void ReloadAdapters()
+    {
+        var choices = _vm.Data.Settings.Interfaces;
+        var wanted = new List<AdapterItem>();
+        foreach (var group in _adapterSource().GroupBy(t => t.InterfaceId))
+        {
+            var first = group.First();
+            var detail = string.Join(", ", group.Select(Subnet.Cidr).Distinct());
+            if (first.IsVirtual) detail += " · " + T("settings.virtual");
+            var on = choices.TryGetValue(group.Key, out var chosen) ? chosen : !first.IsVirtual;
+            wanted.Add(new AdapterItem(group.Key, first.Name, detail, on, _vm.SetInterface));
+        }
+        // 바뀐 것이 없으면 그대로 둔다. 창을 누르는 순간 다시 채우면 첫 클릭이 사라진다
+        if (wanted.Select(a => (a.Id, a.Name, a.Detail, a.IsChecked))
+            .SequenceEqual(Adapters.Select(a => (a.Id, a.Name, a.Detail, a.IsChecked)))) return;
+        Adapters.Clear();
+        foreach (var item in wanted) Adapters.Add(item);
+        Raise(nameof(HasNoAdapters));
+    }
+
+    public bool HasNoAdapters => Adapters.Count == 0;
+
+    public void ReloadAliases()
+    {
+        var delete = T("settings.delete");
+        var wanted = new List<AliasItem>();
+        foreach (var (key, alias) in _vm.Data.Aliases.OrderBy(p => p.Value, StringComparer.CurrentCulture))
+            if (MacAddress.TryParse(key, out var mac)) wanted.Add(new AliasItem(mac, alias, delete));
+        // 바뀐 것이 없으면 그대로 둔다. 다시 채우면 누르려던 버튼이 사라진다
+        if (wanted.SequenceEqual(Aliases)) return;
+        Aliases.Clear();
+        foreach (var item in wanted) Aliases.Add(item);
+        Raise(nameof(HasNoAliases));
+    }
+
+    public bool HasNoAliases => Aliases.Count == 0;
+
+    public void DeleteAlias(AliasItem item)
+    {
+        _vm.DeleteAlias(item.Mac);
+        ReloadAliases();
+    }
+
+    public async Task UpdateVendorsAsync()
+    {
+        if (_isUpdating) return;
+        using var cancel = new CancellationTokenSource();
+        _cancel = cancel;
+        _isUpdating = true;
+        _vendorProgress = 0;
+        _vendorMessageKey = null;
+        RaiseVendor();
+        try
+        {
+            var result = await _update(_vm.Vendors, new UiProgress(this), cancel.Token);
+            if (result is { Ok: true, Database: { } database })
+            {
+                _vm.Vendors = database;
+                _vendorMessageKey = "settings.vendors_done";
+            }
+            else
+            {
+                var code = result.ErrorCode is "timeout" or "rejected" or "invalid" or "save" ? result.ErrorCode : "network";
+                _vendorMessageKey = "settings.vendors_error." + code;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            _vendorMessageKey = "settings.vendors_cancelled";
+        }
+        catch (Exception e)
+        {
+            System.Diagnostics.Trace.TraceError("Vendor update failed: {0}", e);
+            _vendorMessageKey = "settings.vendors_error.invalid";
+        }
+        finally
+        {
+            _cancel = null;
+            _isUpdating = false;
+            RaiseVendor();
+        }
+    }
+
+    public void CancelVendorUpdate() => _cancel?.Cancel();
+
+    private void RaiseVendor()
+    {
+        Raise(nameof(IsUpdating));
+        Raise(nameof(VendorProgress));
+        Raise(nameof(VendorMessage));
+        Raise(nameof(VendorInfo));
+    }
+
+    private sealed class UiProgress(SettingsViewModel owner) : IProgress<double>
+    {
+        public void Report(double value) => owner._vm.Post(() =>
+        {
+            owner._vendorProgress = value * 100;
+            owner.Raise(nameof(VendorProgress));
+        });
+    }
+
+    public void Dispose()
+    {
+        CancelVendorUpdate();
+        _vm.PropertyChanged -= OnWidgetChanged;
+    }
+}

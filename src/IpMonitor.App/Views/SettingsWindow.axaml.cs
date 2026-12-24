@@ -1,0 +1,143 @@
+using System.ComponentModel;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using IpMonitor.App.ViewModels;
+using IpMonitor.Core.Text;
+
+namespace IpMonitor.App.Views;
+
+/// <summary>설정 창. 값은 바꾸는 즉시 적용된다. 규칙은 SettingsViewModel에 있다.</summary>
+public partial class SettingsWindow : Window
+{
+    private static readonly string[] LanguageSettings = ["auto", "ko", "en"];
+
+    private readonly SettingsViewModel _sv;
+    private readonly bool _demo;
+    private bool _loading;
+
+    /// <summary>XAML 도구용. 실행에는 쓰지 않는다.</summary>
+    public SettingsWindow() => throw new NotSupportedException();
+
+    public SettingsWindow(SettingsViewModel sv, bool demo = false)
+    {
+        _sv = sv;
+        _demo = demo;
+        InitializeComponent();
+        DataContext = sv;
+        foreach (var box in new[] { HighlightBox, ThreadsBox, HotkeyBox })
+        {
+            box.LostFocus += (_, _) => Commit(box);
+            box.KeyDown += (_, e) =>
+            {
+                if (e.Key == Key.Enter) Commit(box);
+            };
+        }
+        sv.PropertyChanged += OnChanged;
+        Closing += (_, _) => CommitInputs();
+        Closed += (_, _) => sv.PropertyChanged -= OnChanged;
+        Deactivated += (_, _) => CommitInputs();
+        Activated += (_, _) => Reload();
+        ApplyStrings();
+        Reload();
+    }
+
+    /// <summary>창 안의 [프로그램 종료]. 트레이가 없는 환경에서도 끝낼 수 있어야 한다.</summary>
+    public event Action? ExitRequested;
+
+    private string T(string key) => Strings.Get(key, _sv.Widget.Language);
+
+    private void ApplyStrings()
+    {
+        _loading = true;
+        Title = T("settings.title");
+        AlwaysOnTopBox.Content = T("settings.always_on_top");
+        AutoStartBox.Content = T("settings.autostart");
+        HighlightLabel.Text = T("settings.highlight");
+        LanguageLabel.Text = T("settings.language");
+        HotkeyLabel.Text = T("settings.hotkey");
+        ThreadsLabel.Text = T("settings.threads");
+        AdaptersLabel.Text = T("settings.adapters");
+        AdaptersEmpty.Text = T("settings.adapters_empty");
+        VendorsLabel.Text = T("settings.vendors");
+        VendorUpdateButton.Content = T("settings.vendors_update");
+        VendorCancelButton.Content = T("settings.vendors_cancel");
+        VendorsNote.Text = T("settings.vendors_note");
+        AliasesLabel.Text = T("settings.aliases");
+        AliasesEmpty.Text = T("settings.aliases_empty");
+        ExitButton.Content = T("settings.exit");
+        DemoNote.Text = _demo ? T("settings.demo_note") : "";
+        DemoNote.IsVisible = _demo;
+        LanguageBox.ItemsSource = LanguageSettings.Select(s => T("settings.language." + s)).ToArray();
+        LanguageBox.SelectedIndex = Math.Max(0, Array.IndexOf(LanguageSettings, _sv.Widget.Data.Settings.Language));
+        _loading = false;
+    }
+
+    // 열 때와 다시 활성화될 때 바깥에서 바뀔 수 있는 값을 읽어 온다
+    private void Reload()
+    {
+        _sv.ReloadAutoStart();
+        _sv.ReloadAdapters();
+        _sv.ReloadAliases();
+        AlwaysOnTopBox.IsChecked = _sv.Widget.AlwaysOnTop;
+        AutoStartBox.IsChecked = _sv.AutoStartEnabled;
+        // 입력 중인 칸은 덮어쓰지 않는다
+        if (!HighlightBox.IsFocused) HighlightBox.Text = _sv.HighlightText;
+        if (!ThreadsBox.IsFocused) ThreadsBox.Text = _sv.ThreadsText;
+        if (!HotkeyBox.IsFocused) HotkeyBox.Text = _sv.HotkeyText;
+    }
+
+    private void OnChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case "": ApplyStrings(); break;
+            case nameof(SettingsViewModel.HighlightText): HighlightBox.Text = _sv.HighlightText; break;
+            case nameof(SettingsViewModel.ThreadsText): ThreadsBox.Text = _sv.ThreadsText; break;
+            case nameof(SettingsViewModel.HotkeyText): HotkeyBox.Text = _sv.HotkeyText; break;
+            case nameof(SettingsViewModel.AutoStartEnabled): AutoStartBox.IsChecked = _sv.AutoStartEnabled; break;
+        }
+    }
+
+    private void Commit(TextBox box)
+    {
+        if (box == HighlightBox) _sv.CommitHighlight(box.Text);
+        else if (box == ThreadsBox) _sv.CommitThreads(box.Text);
+        // 고치지 않았으면 다시 검사하지 않는다. 포커스 이동만으로 오류 표시가 지워지지 않게 한다
+        else if ((box.Text ?? "").Trim() != _sv.HotkeyText || _sv.Widget.HotkeyFailed) _sv.CommitHotkey(box.Text);
+    }
+
+    private void CommitInputs()
+    {
+        Commit(HighlightBox);
+        Commit(ThreadsBox);
+        if ((HotkeyBox.Text ?? "").Trim() != _sv.HotkeyText) Commit(HotkeyBox);
+    }
+
+    private void AlwaysOnTop_Click(object? sender, RoutedEventArgs e)
+        => _sv.Widget.SetAlwaysOnTop(AlwaysOnTopBox.IsChecked == true);
+
+    private void AutoStart_Click(object? sender, RoutedEventArgs e)
+    {
+        _sv.SetAutoStart(AutoStartBox.IsChecked == true);
+        AutoStartBox.IsChecked = _sv.AutoStartEnabled;
+    }
+
+    private void Language_Changed(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || LanguageBox.SelectedIndex < 0) return;
+        var setting = LanguageSettings[LanguageBox.SelectedIndex];
+        // 선택 처리 중에 항목 목록을 다시 만들면 안 되므로 뒤로 미룬다
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => _sv.Widget.SetLanguageSetting(setting));
+    }
+
+    private async void VendorUpdate_Click(object? sender, RoutedEventArgs e) => await _sv.UpdateVendorsAsync();
+    private void VendorCancel_Click(object? sender, RoutedEventArgs e) => _sv.CancelVendorUpdate();
+
+    private void DeleteAlias_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: AliasItem item }) _sv.DeleteAlias(item);
+    }
+
+    private void Exit_Click(object? sender, RoutedEventArgs e) => ExitRequested?.Invoke();
+}

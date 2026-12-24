@@ -1,0 +1,521 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Net;
+using System.Text.Json;
+using IpMonitor.App.Services;
+using IpMonitor.Core;
+using IpMonitor.Core.Listing;
+using IpMonitor.Core.Scanning;
+using IpMonitor.Core.Storage;
+using IpMonitor.Core.Text;
+using IpMonitor.Core.Tracking;
+using IpMonitor.Core.Vendors;
+
+namespace IpMonitor.App.ViewModels;
+
+/// <summary>
+/// 위젯 화면의 상태. 스캐너 사건은 작업 스레드에서 받아 추적기에 넣고, 화면은 잠깐 모았다가 화면 스레드에서 고친다.
+/// 사건 처리를 뺀 공개 멤버는 화면 스레드에서만 부른다.
+/// </summary>
+public sealed class WidgetViewModel : ObservableObject, IDisposable
+{
+    private static readonly TimeSpan Coalesce = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan CopiedFor = TimeSpan.FromSeconds(1.2);
+    private static readonly TimeSpan NoticeFor = TimeSpan.FromSeconds(5);
+
+    private readonly DeviceTracker _tracker;
+    private readonly IScanFeed _feed;
+    private readonly DeviceSaver? _saver;
+    private readonly TimeProvider _time;
+    private readonly CultureInfo _culture;
+    private readonly Dictionary<MacAddress, RowViewModel> _rows = new();
+    private readonly RebuildGate _gate = new();
+    private readonly EditTracker<RowViewModel> _edit = new();
+    private readonly ITimer _refreshTimer, _minuteTimer, _copiedTimer, _noticeTimer;
+    private int _refreshPending;
+    private volatile bool _disposed;
+    // 조정 스레드가 읽으므로 고치지 않고 통째로 바꾼다
+    private volatile IReadOnlyDictionary<string, bool> _choices;
+    private volatile ScanStatus? _latestStatus;
+    private volatile bool _scanFailed;
+
+    private VendorDatabase _vendors;
+    private string _language;
+    private RowTexts _texts;
+    private bool _saveFailed, _hotkeyFailed, _autoStartFailed;
+    private readonly bool _recovered, _loadFailed;
+    private string? _noticeKey;
+    private RowViewModel? _copiedRow;
+    private string _onlineText = "", _subnetText = "", _statusText = "", _disconnectedText = "";
+    private bool _hasDisconnected;
+
+    /// <param name="firstRun">저장 파일이 없던 최초 실행. 첫 바퀴의 장치에는 NEW를 붙이지 않는다.</param>
+    /// <param name="save">null이면 저장하지 않는다(--demo).</param>
+    /// <param name="post">화면 스레드로 넘기는 방법.</param>
+    public WidgetViewModel(AppData data, bool firstRun, IScanFeed feed, Func<AppData, bool>? save,
+        VendorDatabase vendors, TimeProvider time, Action<Action> post, CultureInfo culture,
+        bool dataRecovered = false, bool loadFailed = false)
+    {
+        Data = data;
+        // 오래된 기록을 지운 뒤에 추적기를 만들어야 지운 것이 되살아나지 않는다
+        Data.Prune(time.GetLocalNow());
+        _tracker = new DeviceTracker(Data.Devices, firstRun);
+        _feed = feed;
+        _vendors = vendors;
+        _time = time;
+        Post = post;
+        _culture = culture;
+        _recovered = dataRecovered;
+        _loadFailed = loadFailed;
+        _choices = new Dictionary<string, bool>(Data.Settings.Interfaces);
+        _language = Strings.ResolveLanguage(Data.Settings.Language, culture);
+        _texts = RowTexts.For(_language);
+        if (save is not null)
+            _saver = new DeviceSaver(CreateSnapshot, save, OnSaved, time, post);
+
+        _refreshTimer = Timer(() => { Interlocked.Exchange(ref _refreshPending, 0); Rebuild(); });
+        _copiedTimer = Timer(ClearCopied);
+        _noticeTimer = Timer(() => { _noticeKey = null; UpdateStatus(); });
+        _minuteTimer = Timer(Rebuild);
+        _minuteTimer.Change(TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
+
+        feed.Threads = Data.Settings.ScanThreads;
+        feed.DeviceSeen += OnDeviceSeen;
+        feed.SweepCompleted += OnSweepCompleted;
+        feed.StatusChanged += OnStatusChanged;
+        Rebuild();
+    }
+
+    public AppData Data { get; }
+    internal DeviceTracker Tracker => _tracker;
+    public Action<Action> Post { get; }
+    public string Language => _language;
+    public ObservableCollection<RowViewModel> Connected { get; } = new();
+    public ObservableCollection<RowViewModel> Disconnected { get; } = new();
+
+    /// <summary>창이 채워 주는 클립보드와 브라우저 호출.</summary>
+    public Func<string, Task>? SetClipboard { get; set; }
+    public Func<Uri, Task<bool>>? OpenUri { get; set; }
+
+    public event Action<MacAddress>? PingRequested;
+
+    public string Title => Strings.Get("app.name", _language);
+    public string SettingsText => Strings.Get("widget.settings", _language);
+    public string HideText => Strings.Get("widget.hide", _language);
+    public string ResizeText => Strings.Get("widget.resize", _language);
+    public string EmptyText => Strings.Get("widget.empty", _language);
+    public string OnlineText { get => _onlineText; private set => Set(ref _onlineText, value); }
+    public string SubnetText { get => _subnetText; private set => Set(ref _subnetText, value); }
+    public string StatusText
+    {
+        get => _statusText;
+        private set { if (Set(ref _statusText, value)) Raise(nameof(HasStatus)); }
+    }
+    public bool HasStatus => _statusText.Length > 0;
+    public bool HasConnected => Connected.Count > 0;
+    public bool IsEmpty => Connected.Count == 0;
+    public string DisconnectedText { get => _disconnectedText; private set => Set(ref _disconnectedText, value); }
+    public bool HasDisconnected
+    {
+        get => _hasDisconnected;
+        private set { if (Set(ref _hasDisconnected, value)) Raise(nameof(ShowDisconnectedList)); }
+    }
+    public bool ShowDisconnectedList => HasDisconnected && DisconnectedExpanded;
+    public string Arrow => DisconnectedExpanded ? "▾" : "▸";
+
+    public bool DisconnectedExpanded
+    {
+        get => Data.Settings.DisconnectedExpanded;
+        set
+        {
+            if (Data.Settings.DisconnectedExpanded == value) return;
+            Data.Settings.DisconnectedExpanded = value;
+            Raise();
+            Raise(nameof(Arrow));
+            Raise(nameof(ShowDisconnectedList));
+            Persist();
+        }
+    }
+
+    public bool LoadFailed => _loadFailed;
+
+    public bool HotkeyFailed
+    {
+        get => _hotkeyFailed;
+        set { _hotkeyFailed = value; UpdateStatus(); }
+    }
+
+    public bool AutoStartFailed
+    {
+        get => _autoStartFailed;
+        set { _autoStartFailed = value; UpdateStatus(); }
+    }
+
+    public VendorDatabase Vendors
+    {
+        get => _vendors;
+        set { _vendors = value; Raise(); Rebuild(); }
+    }
+
+    // ---- 스캐너 사건 (작업 스레드) ----
+
+    private void OnDeviceSeen(MacAddress mac, IPAddress ip, DateTimeOffset now)
+    {
+        // LastSeen만 바뀌면 false다. 화면의 시각은 1분 타이머가 고치고 파일은 쓰지 않는다
+        if (!_tracker.Observe(mac, ip, now)) return;
+        _saver?.MarkDirty();
+        ScheduleRefresh();
+    }
+
+    private void OnSweepCompleted(IReadOnlyList<ScanTarget> completed, DateTimeOffset now)
+    {
+        if (!_tracker.CompleteSweep(completed, now)) return;
+        _saver?.MarkDirty();
+        ScheduleRefresh();
+    }
+
+    private void OnStatusChanged(ScanStatus status)
+    {
+        // 실패 표시는 한 바퀴가 성공할 때까지 둔다. 다음 바퀴가 시작됐다고 지우면 깜박인다
+        if (status.State == ScanState.Error) _scanFailed = true;
+        else if (status.State != ScanState.Scanning) _scanFailed = false;
+        _latestStatus = status;
+        ScheduleRefresh();
+    }
+
+    private void ScheduleRefresh()
+    {
+        if (_disposed || Interlocked.Exchange(ref _refreshPending, 1) != 0) return;
+        _refreshTimer.Change(Coalesce, Timeout.InfiniteTimeSpan);
+    }
+
+    private ITimer Timer(Action onUi)
+        => _time.CreateTimer(_ => { if (!_disposed) Post(() => { if (!_disposed) onUi(); }); },
+            null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+
+    public IReadOnlyList<ScanTarget> SelectTargets(IReadOnlyList<ScanTarget> all) => TargetSelection.Apply(all, _choices);
+
+    // ---- 목록 ----
+
+    /// <summary>
+    /// 추적기의 지금 상태로 화면을 고친다. 편집 중이거나 메뉴가 열려 있으면 목록은 그대로 두고
+    /// 풀릴 때 다시 한다. 상태 줄은 언제나 고친다.
+    /// </summary>
+    public void Rebuild()
+    {
+        UpdateStatus();
+        if (!_gate.TryEnter()) return;
+
+        var now = _time.GetLocalNow();
+        var window = TimeSpan.FromMinutes(Data.Settings.HighlightMinutes);
+        var connected = new List<RowViewModel>();
+        var disconnected = new List<RowViewModel>();
+        var alive = new HashSet<MacAddress>();
+        foreach (var view in _tracker.Snapshot())
+        {
+            alive.Add(view.Mac);
+            if (!_rows.TryGetValue(view.Mac, out var row)) _rows[view.Mac] = row = new RowViewModel(view.Mac);
+            Fill(row, view, now, window);
+            (view.IsOnline ? connected : disconnected).Add(row);
+        }
+        foreach (var gone in _rows.Keys.Where(k => !alive.Contains(k)).ToList()) _rows.Remove(gone);
+
+        Sync(Connected, connected);
+        Sync(Disconnected, disconnected);
+        UpdateCounts();
+    }
+
+    private void Fill(RowViewModel row, DeviceView view, DateTimeOffset now, TimeSpan window)
+    {
+        row.Texts = _texts;
+        row.HasIp = view.Addresses.Count > 0;
+        row.IpText = row.HasIp ? view.Addresses[0].ToString() : RowViewModel.NoAddress;
+        row.MoreText = view.Addresses.Count > 1 ? "+" + (view.Addresses.Count - 1).ToString(CultureInfo.InvariantCulture) : "";
+        row.MoreTip = string.Join("\n", view.Addresses.Skip(1));
+        row.IsOnline = view.IsOnline;
+        row.IsHighlighted = view.IsOnline && !view.IsBaseline && now - view.ConnectedAt < window;
+        if (!row.IsEditing) row.Alias = StoredAlias(view.Mac);
+
+        var vendor = view.Mac.IsLocallyAdministered ? Strings.Get("widget.random_mac", _language) : _vendors.Find(view.Mac);
+        var time = TimeLabel.Format(view.IsOnline ? view.ConnectedAt : view.LastSeen, now, _language);
+        row.Line2 = string.Join(" · ", new[] { row.MacText, vendor, time }.Where(p => !string.IsNullOrWhiteSpace(p)));
+    }
+
+    // 그대로 있는 줄은 같은 화면 요소를 유지하도록 옮기거나 끼워 넣기만 한다
+    private static void Sync(ObservableCollection<RowViewModel> target, List<RowViewModel> wanted)
+    {
+        if (ListMerge.SameInstances(target, wanted)) return;
+        for (var i = target.Count - 1; i >= 0; i--)
+            if (!wanted.Contains(target[i])) target.RemoveAt(i);
+        for (var i = 0; i < wanted.Count; i++)
+        {
+            if (i < target.Count && ReferenceEquals(target[i], wanted[i])) continue;
+            var at = target.IndexOf(wanted[i]);
+            if (at < 0) target.Insert(i, wanted[i]);
+            else target.Move(at, i);
+        }
+    }
+
+    private void UpdateCounts()
+    {
+        OnlineText = string.Format(CultureInfo.InvariantCulture, Strings.Get("widget.online", _language), Connected.Count);
+        DisconnectedText = string.Format(CultureInfo.InvariantCulture, Strings.Get("widget.disconnected", _language), Disconnected.Count);
+        HasDisconnected = Disconnected.Count > 0;
+        Raise(nameof(HasConnected));
+        Raise(nameof(IsEmpty));
+    }
+
+    private void UpdateStatus()
+    {
+        var status = _latestStatus;
+        SubnetText = status is null ? "" : string.Join(", ", status.Targets.Select(Subnet.Cidr).Distinct());
+
+        var keys = new List<string>();
+        if (status?.State == ScanState.NoNetwork) keys.Add("widget.status.no_network");
+        else if (_scanFailed) keys.Add("widget.status.scan_failed");
+        if (status?.Truncated == true) keys.Add("widget.status.truncated");
+        if (_loadFailed) keys.Add("widget.status.load_failed");
+        else if (_saveFailed) keys.Add("widget.status.save_failed");
+        if (_recovered) keys.Add("widget.status.recovered");
+        if (_hotkeyFailed) keys.Add("widget.status.hotkey_failed");
+        if (_autoStartFailed) keys.Add("widget.status.autostart_failed");
+        if (_noticeKey is not null) keys.Add(_noticeKey);
+        StatusText = string.Join(" · ", keys.Select(k => Strings.Get(k, _language)));
+    }
+
+    // ---- 조회 ----
+
+    public IPAddress? AddressOf(MacAddress mac)
+        => _tracker.Snapshot().FirstOrDefault(d => d.Mac == mac)?.Addresses.FirstOrDefault();
+
+    public string NameOf(MacAddress mac) => StoredAlias(mac) is { Length: > 0 } alias ? alias : mac.ToString();
+
+    private string StoredAlias(MacAddress mac) => Data.Aliases.TryGetValue(mac.ToString(), out var a) ? a : "";
+
+    // ---- 별명 편집 ----
+
+    /// <summary>우클릭 메뉴가 열려 있는 동안 목록 갱신을 미룬다.</summary>
+    public void SetMenuOpen(bool open)
+    {
+        if (_gate.SetMenuOpen(open)) Rebuild();
+    }
+
+    public void BeginEdit(RowViewModel row)
+    {
+        if (row.IsEditing) return;
+        var previous = _edit.Begin(row);
+        _gate.SetEditing(true);
+        if (previous is { IsEditing: true })
+        {
+            previous.IsEditing = false;
+            SetAlias(previous.Mac, previous.EditText);
+        }
+        row.EditText = StoredAlias(row.Mac);
+        row.IsEditing = true;
+    }
+
+    public void CommitEdit(RowViewModel row)
+    {
+        if (!row.IsEditing) return;
+        row.IsEditing = false;
+        var released = _edit.End(row) && _gate.SetEditing(false);
+        SetAlias(row.Mac, row.EditText);
+        if (released) Rebuild();
+    }
+
+    public void CancelEdit(RowViewModel row)
+    {
+        if (!row.IsEditing) return;
+        row.IsEditing = false;
+        if (_edit.End(row) && _gate.SetEditing(false)) Rebuild();
+    }
+
+    /// <summary>창을 숨기거나 끝내기 전에 편집 중인 글을 저장한다.</summary>
+    public void CommitPendingEdit()
+    {
+        if (_edit.Current is { } row) CommitEdit(row);
+    }
+
+    public void SetAlias(MacAddress mac, string text)
+    {
+        var alias = AliasText.Normalize(text);
+        if (alias == StoredAlias(mac)) return;
+        if (alias.Length == 0) Data.Aliases.Remove(mac.ToString());
+        else Data.Aliases[mac.ToString()] = alias;
+        if (_rows.TryGetValue(mac, out var row)) row.Alias = alias;
+        Persist();
+        Raise(nameof(Data));
+        Rebuild();
+    }
+
+    public void DeleteAlias(MacAddress mac)
+    {
+        // 편집 중인 줄을 그대로 두면 확정할 때 지운 별명이 되살아난다
+        if (_edit.Current is { } row && row.Mac == mac) CancelEdit(row);
+        SetAlias(mac, "");
+    }
+
+    // ---- 카드 동작 ----
+
+    public Task CopyIpAsync(RowViewModel row) => row.HasIp ? CopyAsync(row, row.IpText) : Task.CompletedTask;
+    public Task CopyMacAsync(RowViewModel row) => CopyAsync(row, row.MacText);
+
+    private async Task CopyAsync(RowViewModel row, string text)
+    {
+        if (SetClipboard is null) return;
+        try
+        {
+            await SetClipboard(text);
+        }
+        catch (Exception e)
+        {
+            // 클립보드는 다른 프로그램이 잡고 있으면 실패한다
+            System.Diagnostics.Trace.TraceWarning("Clipboard failed: {0}", e.Message);
+            Notice("widget.status.copy_failed");
+            return;
+        }
+        ClearCopied();
+        _copiedRow = row;
+        row.IsCopied = true;
+        _copiedTimer.Change(CopiedFor, Timeout.InfiniteTimeSpan);
+    }
+
+    private void ClearCopied()
+    {
+        if (_copiedRow is { } row) row.IsCopied = false;
+        _copiedRow = null;
+    }
+
+    public async Task OpenBrowserAsync(RowViewModel row)
+    {
+        if (!row.HasIp || OpenUri is null) return;
+        var ok = false;
+        try { ok = await OpenUri(new Uri("http://" + row.IpText + "/")); }
+        catch (Exception e) { System.Diagnostics.Trace.TraceWarning("Browser launch failed: {0}", e.Message); }
+        if (!ok) Notice("widget.status.browser_failed");
+    }
+
+    private void Notice(string key)
+    {
+        _noticeKey = key;
+        _noticeTimer.Change(NoticeFor, Timeout.InfiniteTimeSpan);
+        UpdateStatus();
+    }
+
+    public void RequestPing(RowViewModel row)
+    {
+        if (row.HasIp) PingRequested?.Invoke(row.Mac);
+    }
+
+    public void Forget(RowViewModel row)
+    {
+        if (!_tracker.Remove(row.Mac)) return;
+        Persist();
+        Rebuild();
+    }
+
+    // ---- 설정 ----
+
+    public void SetLanguageSetting(string setting)
+    {
+        if (setting is not ("ko" or "en")) setting = "auto";
+        Data.Settings.Language = setting;
+        Persist();
+        var language = Strings.ResolveLanguage(setting, _culture);
+        if (language == _language) return;
+        _language = language;
+        _texts = RowTexts.For(language);
+        foreach (var row in _rows.Values) row.Texts = _texts;
+        Raise(nameof(Title));
+        Raise(nameof(SettingsText));
+        Raise(nameof(HideText));
+        Raise(nameof(ResizeText));
+        Raise(nameof(EmptyText));
+        Rebuild();
+        UpdateCounts();
+        Raise(nameof(Language));
+    }
+
+    public void SetHighlightMinutes(int minutes)
+    {
+        if (Data.Settings.HighlightMinutes == minutes) return;
+        Data.Settings.HighlightMinutes = minutes;
+        Persist();
+        Rebuild();
+    }
+
+    public void SetAlwaysOnTop(bool value)
+    {
+        if (Data.Settings.AlwaysOnTop == value) return;
+        Data.Settings.AlwaysOnTop = value;
+        Persist();
+        Raise(nameof(AlwaysOnTop));
+    }
+
+    public bool AlwaysOnTop => Data.Settings.AlwaysOnTop;
+
+    public void SetScanThreads(int threads)
+    {
+        _feed.Threads = threads;
+        if (Data.Settings.ScanThreads == threads) return;
+        Data.Settings.ScanThreads = threads;
+        Persist();
+    }
+
+    public void SetInterface(string id, bool enabled)
+    {
+        Data.Settings.Interfaces[id] = enabled;
+        _choices = new Dictionary<string, bool>(Data.Settings.Interfaces);
+        Persist();
+        _feed.RequestRescan();
+    }
+
+    public void SaveBounds(double left, double top, double width, double height)
+    {
+        // NaN이 하나라도 들어가면 저장 전체가 실패한다
+        if (!double.IsFinite(left) || !double.IsFinite(top) || !double.IsFinite(width) || !double.IsFinite(height)) return;
+        var s = Data.Settings;
+        if (s.Left == left && s.Top == top && s.Width == width && s.Height == height) return;
+        (s.Left, s.Top, s.Width, s.Height) = (left, top, width, height);
+        Persist();
+    }
+
+    // ---- 저장 ----
+
+    /// <summary>사용자가 바꾼 것은 기다리지 않고 저장 줄에 넣는다.</summary>
+    public void Persist() => _saver?.SaveNow();
+
+    public Task PendingSave => _saver?.Pending ?? Task.CompletedTask;
+
+    /// <summary>종료할 때 마지막 상태를 저장한다.</summary>
+    public bool Flush() => _saver?.Flush() ?? true;
+
+    private AppData CreateSnapshot() => new()
+    {
+        Version = Data.Version,
+        Aliases = new Dictionary<string, string>(Data.Aliases),
+        Devices = _tracker.Export(),
+        // 속성이 늘어도 빠지지 않도록 통째로 복사한다
+        Settings = JsonSerializer.Deserialize<AppSettings>(JsonSerializer.SerializeToUtf8Bytes(Data.Settings))!,
+    };
+
+    private void OnSaved(bool ok)
+    {
+        if (_saveFailed == !ok) return;
+        _saveFailed = !ok;
+        UpdateStatus();
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _feed.DeviceSeen -= OnDeviceSeen;
+        _feed.SweepCompleted -= OnSweepCompleted;
+        _feed.StatusChanged -= OnStatusChanged;
+        _refreshTimer.Dispose();
+        _minuteTimer.Dispose();
+        _copiedTimer.Dispose();
+        _noticeTimer.Dispose();
+    }
+}

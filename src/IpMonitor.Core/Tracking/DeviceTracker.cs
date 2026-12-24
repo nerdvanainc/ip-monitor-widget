@@ -8,6 +8,9 @@ public sealed class DeviceTracker
 {
     private const int MissLimit = 3;
 
+    // 절전하는 장치는 실측에서 4바퀴(약 30초)까지 응답을 걸렀다. 이보다 짧게 끊긴 것은 새 접속으로 보지 않는다
+    private static readonly TimeSpan BriefAbsence = TimeSpan.FromMinutes(2);
+
     private enum State
     {
         Restored,     // 저장 파일에서 읽었고 아직 응답이 없다. 같은 IP로 답하면 접속 시각을 유지한다
@@ -96,7 +99,8 @@ public sealed class DeviceTracker
                 d.Addresses.Insert(0, address);
             }
 
-            if (reconnected || newAddress)
+            var brief = now - d.LastSeen < BriefAbsence;
+            if ((reconnected && !brief) || newAddress)
             {
                 d.ConnectedAt = now;
                 d.IsBaseline = false;

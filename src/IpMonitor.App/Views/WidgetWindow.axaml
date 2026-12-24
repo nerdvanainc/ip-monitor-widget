@@ -1,0 +1,107 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:IpMonitor.App.ViewModels"
+        x:Class="IpMonitor.App.Views.WidgetWindow"
+        x:DataType="vm:WidgetViewModel"
+        Title="{Binding Title}"
+        Icon="avares://IpMonitorWidget/Assets/icon.ico"
+        WindowDecorations="None" ShowInTaskbar="False" CanResize="True"
+        Width="380" Height="420" MinWidth="300" MinHeight="160">
+    <Window.DataTemplates>
+        <DataTemplate DataType="vm:RowViewModel">
+            <Border x:Name="Card" Classes="card" Classes.highlight="{Binding IsHighlighted}" Classes.offline="{Binding IsOffline}">
+                <Border.ContextMenu>
+                    <ContextMenu Opened="Menu_Opened" Closed="Menu_Closed">
+                        <MenuItem Header="{Binding Texts.CopyIp}" IsEnabled="{Binding HasIp}" Click="CopyIp_Click"/>
+                        <MenuItem Header="{Binding Texts.CopyMac}" Click="CopyMac_Click"/>
+                        <MenuItem Header="{Binding Texts.OpenBrowser}" IsEnabled="{Binding HasIp}" Click="Browser_Click"/>
+                        <MenuItem Header="{Binding Texts.EditAlias}" Click="EditAlias_Click"/>
+                        <MenuItem Header="{Binding Texts.Ping}" IsEnabled="{Binding HasIp}" Click="Ping_Click"/>
+                        <MenuItem Header="{Binding Texts.Forget}" IsVisible="{Binding IsOffline}" Click="Forget_Click"/>
+                    </ContextMenu>
+                </Border.ContextMenu>
+                <Grid ColumnDefinitions="Auto,*">
+                    <Ellipse Classes="dot" Width="8" Height="8" Margin="0,7,8,0" VerticalAlignment="Top" StrokeThickness="1.5"/>
+                    <StackPanel Grid.Column="1">
+                        <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" MinHeight="22">
+                            <Button x:Name="IpButton" Classes="flat ip" Content="{Binding IpText}" IsEnabled="{Binding HasIp}"
+                                    ToolTip.Tip="{Binding Texts.CopyHint}" Cursor="Hand" VerticalAlignment="Center" Click="CopyIp_Click"/>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Classes="muted small" Text="{Binding MoreText}" ToolTip.Tip="{Binding MoreTip}"
+                                           IsVisible="{Binding HasMore}" Margin="4,0,0,0" Background="Transparent"/>
+                                <TextBlock Classes="small" Text="{Binding Texts.Copied}" IsVisible="{Binding IsCopied}"
+                                           Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold" Margin="6,0,0,0"/>
+                            </StackPanel>
+                            <Panel x:Name="AliasArea" Grid.Column="2" Margin="8,0,0,0" Background="Transparent" PointerReleased="Alias_PointerReleased">
+                                <TextBlock x:Name="AliasText" Text="{Binding Alias}" IsVisible="{Binding ShowAlias}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Alias}"/>
+                                <TextBlock Classes="muted small" Text="{Binding Texts.AddAlias}" IsVisible="{Binding ShowAddAlias}"
+                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                <TextBox x:Name="AliasBox" Text="{Binding EditText, Mode=TwoWay}" IsVisible="{Binding IsEditing}"
+                                         MaxLength="500" MinHeight="0" Padding="4,1" VerticalContentAlignment="Center"
+                                         PropertyChanged="AliasBox_PropertyChanged" KeyDown="AliasBox_KeyDown" LostFocus="AliasBox_LostFocus"/>
+                            </Panel>
+                            <Border Grid.Column="3" Margin="8,0,0,0" Padding="5,0" CornerRadius="3" VerticalAlignment="Center"
+                                    Background="{StaticResource AccentBrush}" IsVisible="{Binding IsHighlighted}">
+                                <TextBlock Text="{Binding Texts.New}" FontSize="10" FontWeight="Bold" Foreground="{StaticResource OnAccentBrush}"/>
+                            </Border>
+                            <Button x:Name="PingButton" Grid.Column="4" Classes="outline" Content="{Binding Texts.PingButton}" Margin="8,0,0,0"
+                                    IsEnabled="{Binding HasIp}" VerticalAlignment="Center" Click="Ping_Click"/>
+                        </Grid>
+                        <TextBlock Classes="muted small" Text="{Binding Line2}" ToolTip.Tip="{Binding Line2}"
+                                   TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </Window.DataTemplates>
+
+    <Panel>
+        <Border BorderBrush="#3A404A" BorderThickness="1">
+            <Grid RowDefinitions="Auto,*">
+                <Border x:Name="Header" Background="{StaticResource BgBrush}" Padding="12,8,6,4" PointerPressed="Header_PointerPressed">
+                    <StackPanel>
+                        <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
+                            <TextBlock x:Name="HeaderName" Text="{Binding Title}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" Classes="muted" Text="{Binding OnlineText}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                            <Button x:Name="SettingsButton" Grid.Column="3" Classes="flat" Width="26" Height="24"
+                                    ToolTip.Tip="{Binding SettingsText}" Click="Settings_Click">
+                                <!-- 글꼴마다 톱니 글리프가 달라 직접 그린다 -->
+                                <PathIcon Width="14" Height="14" Data="M10.3,2h3.4l.5,2.6 1.7.7 2.2-1.5 2.4,2.4-1.5,2.2 .7,1.7 2.6,.5v3.4l-2.6,.5-.7,1.7 1.5,2.2-2.4,2.4-2.2-1.5-1.7,.7-.5,2.6h-3.4l-.5-2.6-1.7-.7-2.2,1.5-2.4-2.4 1.5-2.2-.7-1.7-2.6-.5v-3.4l2.6-.5 .7-1.7-1.5-2.2 2.4-2.4 2.2,1.5 1.7-.7z M12,8.5a3.5,3.5 0 1,0 .01,0z"/>
+                            </Button>
+                            <Button x:Name="HideButton" Grid.Column="4" Classes="flat" Width="26" Height="24" Content="✕"
+                                    ToolTip.Tip="{Binding HideText}" Click="Hide_Click"/>
+                        </Grid>
+                        <TextBlock Classes="muted small" Text="{Binding SubnetText}" TextTrimming="CharacterEllipsis"
+                                   ToolTip.Tip="{Binding SubnetText}" IsVisible="{Binding SubnetText.Length}"/>
+                        <TextBlock x:Name="StatusLine" Classes="small" Text="{Binding StatusText}" IsVisible="{Binding HasStatus}"
+                                   Foreground="{StaticResource WarnBrush}" TextWrapping="Wrap" Margin="0,2,6,0"/>
+                    </StackPanel>
+                </Border>
+                <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="0,0,0,6">
+                        <ItemsControl ItemsSource="{Binding Connected}"/>
+                        <TextBlock Classes="muted" Text="{Binding EmptyText}" IsVisible="{Binding IsEmpty}" Margin="16,8"/>
+                        <Button x:Name="DisconnectedToggle" Classes="flat" IsVisible="{Binding HasDisconnected}" Margin="10,6,6,2"
+                                Padding="4,3" Click="Disconnected_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Text="{Binding Arrow}"/>
+                                <TextBlock Text="{Binding DisconnectedText}"/>
+                            </StackPanel>
+                        </Button>
+                        <ItemsControl ItemsSource="{Binding Disconnected}" IsVisible="{Binding ShowDisconnectedList}"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+        <!-- 테두리 없는 창이라 크기 조절 손잡이를 직접 둔다. Tag는 끌 방향이다 -->
+        <Border Tag="North" Height="4" VerticalAlignment="Top" Background="Transparent" Cursor="TopSide" PointerPressed="Grip_PointerPressed"/>
+        <Border Tag="South" Height="4" VerticalAlignment="Bottom" Background="Transparent" Cursor="BottomSide" PointerPressed="Grip_PointerPressed"/>
+        <Border Tag="West" Width="4" HorizontalAlignment="Left" Background="Transparent" Cursor="LeftSide" PointerPressed="Grip_PointerPressed"/>
+        <Border Tag="East" Width="4" HorizontalAlignment="Right" Background="Transparent" Cursor="RightSide" PointerPressed="Grip_PointerPressed"/>
+        <Border Tag="SouthEast" Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="Transparent"
+                Cursor="BottomRightCorner" ToolTip.Tip="{Binding ResizeText}" PointerPressed="Grip_PointerPressed">
+            <Path Data="M11,3 L3,11 M11,7 L7,11" Stroke="#6B7480" StrokeThickness="1"/>
+        </Border>
+    </Panel>
+</Window>

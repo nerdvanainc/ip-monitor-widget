@@ -1,0 +1,124 @@
+using System.Net;
+using IpMonitor.App.Services;
+using IpMonitor.Core;
+using IpMonitor.Core.Pinging;
+using IpMonitor.Core.Scanning;
+using IpMonitor.Core.Storage;
+using IpMonitor.Core.Tracking;
+using IpMonitor.Platform;
+
+namespace IpMonitor.App.Demo;
+
+/// <summary>--demo용 가짜 자료. 주소는 문서용 대역, MAC은 실제 접두사에 지어낸 뒷자리다.</summary>
+internal static class DemoData
+{
+    public static readonly ScanTarget[] Adapters =
+    [
+        new("demo-eth", "Ethernet", IPAddress.Parse("192.0.2.10"), 24, true, false),
+        new("demo-wsl", "vEthernet (WSL)", IPAddress.Parse("192.0.2.241"), 28, false, true),
+    ];
+
+    private sealed record Sample(string Mac, string[] Addresses, string Ko, string En, TimeSpan Connected, bool Online);
+
+    private static readonly Sample[] Samples =
+    [
+        new("7C:DF:A1:4B:20:9C", ["192.0.2.57"], "모터 제어 보드", "Motor controller", TimeSpan.FromSeconds(20), true),
+        new("00:08:DC:31:7A:02", ["192.0.2.83"], "W5500 게이트웨이", "W5500 gateway", TimeSpan.FromMinutes(2), true),
+        new("B8:27:EB:5D:11:E4", ["192.0.2.20", "192.0.2.120"], "빌드 서버", "Build server", TimeSpan.FromHours(3), true),
+        new("00:80:E1:6F:C3:18", ["192.0.2.44"], "센서 노드 #2", "Sensor node #2", TimeSpan.FromHours(26), true),
+        new("24:6F:28:90:AB:CD", ["192.0.2.61"], "온습도 센서", "Humidity sensor", TimeSpan.FromHours(5), false),
+        new("02:1A:2B:3C:4D:5E", ["192.0.2.99"], "", "", TimeSpan.FromDays(3), false),
+    ];
+
+    public static AppData Create(DateTimeOffset now, string language)
+    {
+        var data = new AppData();
+        data.Settings.Language = language;
+        data.Settings.AutoStartAsked = true;
+        foreach (var s in Samples)
+        {
+            var seen = s.Online ? now : now - s.Connected + TimeSpan.FromMinutes(40);
+            data.Devices.Add(new DeviceRecord
+            {
+                Mac = s.Mac, Addresses = [.. s.Addresses], FirstSeen = now - s.Connected,
+                ConnectedAt = now - s.Connected, LastSeen = seen,
+            });
+            var alias = language == "ko" ? s.Ko : s.En;
+            if (alias.Length > 0) data.Aliases[s.Mac] = alias;
+        }
+        return data;
+    }
+
+    public static IEnumerable<(MacAddress Mac, IPAddress Ip)> Online()
+    {
+        foreach (var s in Samples.Where(s => s.Online))
+        {
+            if (!MacAddress.TryParse(s.Mac, out var mac)) continue;
+            foreach (var ip in s.Addresses) yield return (mac, IPAddress.Parse(ip));
+        }
+    }
+}
+
+internal sealed class DemoFeed(TimeProvider time) : IScanFeed
+{
+    public event Action<MacAddress, IPAddress, DateTimeOffset>? DeviceSeen;
+    public event Action<IReadOnlyList<ScanTarget>, DateTimeOffset>? SweepCompleted { add { } remove { } }
+    public event Action<ScanStatus>? StatusChanged;
+    public int Threads { get; set; } = 128;
+
+    public void Start() => RequestRescan();
+
+    public void RequestRescan()
+    {
+        foreach (var (mac, ip) in DemoData.Online()) DeviceSeen?.Invoke(mac, ip, time.GetLocalNow());
+        StatusChanged?.Invoke(new ScanStatus(ScanState.Idle, [DemoData.Adapters[0]], false, TimeSpan.FromSeconds(6), null));
+    }
+
+    public void Dispose() { }
+}
+
+/// <summary>응답 시간이 들쭉날쭉하고 가끔 놓치는 가짜 PING.</summary>
+internal sealed class DemoPinger : IPinger
+{
+    private readonly Random random = new(7);
+
+    public PingReply Next()
+    {
+        lock (random)
+        {
+            return random.Next(10) == 0
+                ? new PingReply(null, "timeout")
+                : new PingReply(random.Next(2, 9) + (random.Next(8) == 0 ? random.Next(10, 25) : 0), null);
+        }
+    }
+
+    public async Task<PingReply> SendAsync(IPAddress address, int timeoutMs, CancellationToken cancel)
+    {
+        var reply = Next();
+        await Task.Delay(TimeSpan.FromMilliseconds(reply.RoundtripMs ?? 200), cancel).ConfigureAwait(false);
+        return reply;
+    }
+
+    /// <summary>화면 캡처용으로 지난 응답을 채운다.</summary>
+    public IEnumerable<PingSample> History(DateTimeOffset now, int count)
+    {
+        for (var i = count; i > 0; i--)
+        {
+            var reply = Next();
+            yield return new PingSample(now - TimeSpan.FromSeconds(i), reply.RoundtripMs, reply.Error);
+        }
+    }
+}
+
+/// <summary>데모는 실제 로그인 설정을 읽거나 쓰지 않는다.</summary>
+internal sealed class DemoAutoStart : IAutoStart
+{
+    private bool enabled;
+    public bool IsEnabled() => enabled;
+
+    public bool Set(bool value)
+    {
+        enabled = value;
+        return true;
+    }
+}
