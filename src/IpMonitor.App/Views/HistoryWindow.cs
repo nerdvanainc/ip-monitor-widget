@@ -24,7 +24,7 @@ public sealed class HistoryWindow : Window
     public HistoryWindow(WidgetViewModel vm)
     {
         _vm = vm;
-        Width = 440;
+        Width = 540;
         Height = 420;
         MinWidth = 320;
         MinHeight = 200;
