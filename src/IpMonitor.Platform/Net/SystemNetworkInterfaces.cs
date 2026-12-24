@@ -28,9 +28,14 @@ internal sealed class SystemNetworkInterfaces : INetworkInterfaces
         }
     }
 
-    public IReadOnlyList<ScanTarget> GetTargets()
+    public IReadOnlyList<ScanTarget> GetTargets() => Read().Targets;
+
+    public IReadOnlyList<UnavailableAdapter> GetUnavailable() => Read().Unavailable;
+
+    private static (List<ScanTarget> Targets, List<UnavailableAdapter> Unavailable) Read()
     {
-        var result = new List<ScanTarget>();
+        var targets = new List<ScanTarget>();
+        var unavailable = new List<UnavailableAdapter>();
         NetworkInterface[] all;
         try
         {
@@ -38,33 +43,33 @@ internal sealed class SystemNetworkInterfaces : INetworkInterfaces
         }
         catch (NetworkInformationException)
         {
-            return result;
+            return (targets, unavailable);
         }
 
         foreach (var nic in all)
         {
             try
             {
-                if (nic.OperationalStatus != OperationalStatus.Up || !AdapterRules.IsScannableType(nic.NetworkInterfaceType))
-                    continue;
                 var properties = nic.GetIPProperties();
                 var hasGateway = properties.GatewayAddresses.Any(g =>
                     g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any));
                 var isVirtual = AdapterRules.IsVirtual(nic.Name, nic.Description, hasGateway);
-                foreach (var unicast in properties.UnicastAddresses)
+                var usable = properties.UnicastAddresses.Where(u => AdapterRules.IsUsableAddress(u.Address))
+                    .Select(u => (u.Address, Prefix: AdapterRules.PrefixLength(u.IPv4Mask))).Where(u => u.Prefix != 0).ToList();
+                if (AdapterRules.Issue(nic.OperationalStatus, nic.NetworkInterfaceType, usable.Count > 0) is { } issue)
                 {
-                    if (!AdapterRules.IsUsableAddress(unicast.Address)) continue;
-                    var prefix = AdapterRules.PrefixLength(unicast.IPv4Mask);
-                    if (prefix == 0) continue;
-                    result.Add(new ScanTarget(nic.Id, nic.Name, unicast.Address, prefix, hasGateway, isVirtual));
+                    if (AdapterRules.IsWorthListing(nic.Name, nic.Description, nic.NetworkInterfaceType))
+                        unavailable.Add(new UnavailableAdapter(nic.Id, nic.Name, issue, isVirtual));
+                    continue;
                 }
+                targets.AddRange(usable.Select(u => new ScanTarget(nic.Id, nic.Name, u.Address, u.Prefix, hasGateway, isVirtual)));
             }
             catch (Exception e) when (e is NetworkInformationException or PlatformNotSupportedException)
             {
                 // 조회 중에 사라진 어댑터 하나 때문에 나머지를 버리지 않는다
             }
         }
-        return result;
+        return (targets, unavailable);
     }
 
     private void OnAddressChanged(object? sender, EventArgs e) => _debouncer.Signal();

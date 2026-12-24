@@ -12,8 +12,10 @@ public class SettingsViewModelTests
     private Func<VendorDatabase, IProgress<double>, CancellationToken, Task<VendorUpdateResult>> update =
         (_, _, _) => Task.FromResult(new VendorUpdateResult(false, "network", null));
 
+    private UnavailableAdapter[] unavailable = [];
+
     private SettingsViewModel Create(Func<string, bool>? hotkey = null)
-        => new(h.Vm, () => [Lan, Wsl], autoStart, hotkey, (db, p, c) => update(db, p, c));
+        => new(h.Vm, () => [Lan, Wsl], () => unavailable, autoStart, hotkey, (db, p, c) => update(db, p, c));
 
     [Fact]
     public void Numbers_are_clamped()
@@ -71,6 +73,26 @@ public class SettingsViewModelTests
         s.Adapters[1].IsChecked = true;
         Assert.True(h.Data.Settings.Interfaces["wsl"]);
         Assert.Equal(1, h.Feed.Rescans);
+    }
+
+    [Fact]
+    public void Unavailable_adapters_are_listed_last_with_the_reason_and_keep_the_saved_choice()
+    {
+        h.Data.Settings.Interfaces["usb"] = true;
+        unavailable = [new("vpn", "VPN", AdapterIssue.Unsupported, true), new("eth", "Ethernet", AdapterIssue.Disconnected, false),
+            new("usb", "Ethernet 2", AdapterIssue.NoAddress, false)];
+        using var s = Create();
+        Assert.Equal(["Ethernet 2", "Ethernet", "VPN"], s.Adapters.Skip(2).Select(a => a.Name));
+        Assert.Equal("No IP address assigned", s.Adapters[2].Detail);
+        Assert.Equal("Not connected", s.Adapters[3].Detail);
+        Assert.Contains("virtual", s.Adapters[4].Detail);
+        Assert.All(s.Adapters.Skip(2), a => Assert.False(a.IsAvailable || a.IsChecked));
+        Assert.True(h.Data.Settings.Interfaces["usb"]);
+        Assert.False(s.HasNoAdapters);
+
+        unavailable = []; // 연결되면 다시 읽을 때 빠진다
+        s.ReloadAdapters();
+        Assert.Equal(2, s.Adapters.Count);
     }
 
     [Fact]

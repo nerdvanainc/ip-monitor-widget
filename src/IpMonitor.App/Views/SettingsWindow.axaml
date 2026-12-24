@@ -39,7 +39,7 @@
             <ItemsControl ItemsSource="{Binding Adapters}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:AdapterItem">
-                        <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay}">
+                        <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay}" IsEnabled="{Binding IsAvailable}">
                             <StackPanel>
                                 <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
                                 <TextBlock Classes="muted small" Text="{Binding Detail}" TextWrapping="Wrap"/>

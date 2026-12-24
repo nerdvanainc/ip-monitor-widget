@@ -18,6 +18,13 @@ internal static class DemoData
         new("demo-wsl", "vEthernet (WSL)", IPAddress.Parse("192.0.2.241"), 28, false, true),
     ];
 
+    public static readonly UnavailableAdapter[] UnavailableAdapters =
+    [
+        new("demo-usb", "Ethernet 2", AdapterIssue.NoAddress, false),
+        new("demo-wifi", "Wi-Fi", AdapterIssue.Disconnected, false),
+        new("demo-vpn", "VPN", AdapterIssue.Unsupported, true),
+    ];
+
     private sealed record Sample(string Mac, string[] Addresses, string Ko, string En, TimeSpan Connected, bool Online,
         string? HostName = null);
 

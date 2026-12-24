@@ -37,7 +37,8 @@ public class PingAndServicesTests
     public void Factories_work_on_this_os()
     {
         using var nics = PlatformServices.CreateInterfaces();
-        _ = nics.GetTargets();
+        var usable = nics.GetTargets().Select(t => t.InterfaceId);
+        Assert.Empty(nics.GetUnavailable().Select(a => a.InterfaceId).Intersect(usable));
         Assert.NotNull(PlatformServices.CreateArpProber());
         Assert.NotNull(PlatformServices.CreateAutoStart()); // 만들기만 한다. 실제 설정은 읽지도 쓰지도 않는다
         using var hotkey = PlatformServices.CreateHotkey();

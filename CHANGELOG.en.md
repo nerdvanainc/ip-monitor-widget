@@ -2,6 +2,10 @@
 
 English (this page) · 한국어: [CHANGELOG.md](CHANGELOG.md)
 
+## Unreleased
+
+- The settings also list adapters that can't be scanned, dimmed and with the reason (not connected, no IP address assigned and so on).
+
 ## 0.1.1 (2026-12-25)
 
 - Connection notices also show the hostname, MAC address and vendor.

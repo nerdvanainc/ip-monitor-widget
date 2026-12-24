@@ -10,10 +10,17 @@ public sealed record ScanTarget(
     public ScanRanges? Ranges { get; init; }
 }
 
+/// <summary>어댑터를 스캔할 수 없는 이유. 설정에는 이 순서로 보인다.</summary>
+public enum AdapterIssue { NoAddress, Disconnected, Unsupported }
+
+/// <summary>PC에 있지만 지금은 스캔할 수 없는 어댑터.</summary>
+public sealed record UnavailableAdapter(string InterfaceId, string Name, AdapterIssue Issue, bool IsVirtual);
+
 /// <summary>어댑터 조회와 변경 알림. Changed는 임의의 스레드에서 올 수 있다.</summary>
 public interface INetworkInterfaces : IDisposable
 {
     IReadOnlyList<ScanTarget> GetTargets();
+    IReadOnlyList<UnavailableAdapter> GetUnavailable();
     event Action? Changed;
 }
 

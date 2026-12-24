@@ -16,6 +16,7 @@ public class NetworkScannerTests
         public ScanTarget[] Targets = targets;
         public int Calls;
         public IReadOnlyList<ScanTarget> GetTargets() { Interlocked.Increment(ref Calls); return Targets; }
+        public IReadOnlyList<UnavailableAdapter> GetUnavailable() => [];
         public event Action? Changed;
         public void Raise() => Changed?.Invoke();
         public void Dispose() { }

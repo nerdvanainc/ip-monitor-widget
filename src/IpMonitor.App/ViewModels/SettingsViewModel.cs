@@ -8,19 +8,21 @@ using IpMonitor.Platform;
 
 namespace IpMonitor.App.ViewModels;
 
-public sealed class AdapterItem(string id, string name, string detail, bool isChecked, Action<string, bool> changed) : ObservableObject
+public sealed class AdapterItem(string id, string name, string detail, bool isChecked, Action<string, bool>? changed) : ObservableObject
 {
     private bool _isChecked = isChecked;
 
     public string Id { get; } = id;
     public string Name { get; } = name;
-    /// <summary>대역과 가상 표시.</summary>
+    /// <summary>지금 스캔할 수 있는지. 아니면 흐리게 보이고 고를 수 없다.</summary>
+    public bool IsAvailable => changed is not null;
+    /// <summary>대역이나 스캔할 수 없는 이유, 가상 표시.</summary>
     public string Detail { get; } = detail;
 
     public bool IsChecked
     {
         get => _isChecked;
-        set { if (Set(ref _isChecked, value)) changed(Id, value); }
+        set { if (Set(ref _isChecked, value)) changed?.Invoke(Id, value); }
     }
 }
 
@@ -38,6 +40,7 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
 
     private readonly WidgetViewModel _vm;
     private readonly Func<IReadOnlyList<ScanTarget>> _adapterSource;
+    private readonly Func<IReadOnlyList<UnavailableAdapter>> _unavailableSource;
     private readonly IAutoStart _autoStart;
     private readonly Func<string, bool>? _registerHotkey;
     private readonly VendorUpdate _update;
@@ -49,11 +52,12 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
     private double _vendorProgress;
 
     /// <param name="registerHotkey">null이면 이 OS는 전역 단축키가 없어 설정에서 숨긴다.</param>
-    public SettingsViewModel(WidgetViewModel vm, Func<IReadOnlyList<ScanTarget>> adapters, IAutoStart autoStart,
-        Func<string, bool>? registerHotkey, VendorUpdate update)
+    public SettingsViewModel(WidgetViewModel vm, Func<IReadOnlyList<ScanTarget>> adapters,
+        Func<IReadOnlyList<UnavailableAdapter>> unavailable, IAutoStart autoStart, Func<string, bool>? registerHotkey, VendorUpdate update)
     {
         _vm = vm;
         _adapterSource = adapters;
+        _unavailableSource = unavailable;
         _autoStart = autoStart;
         _registerHotkey = registerHotkey;
         _update = update;
@@ -218,15 +222,20 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
                 CheckRange(); // 범위에 닿는지는 고른 어댑터에 달려 있다
             }));
         }
+        // 저장한 선택은 그대로 두고 표시만 해제한다. 연결되면 원래 선택으로 돌아온다
+        wanted.AddRange(_unavailableSource().OrderBy(a => a.IsVirtual).ThenBy(a => a.Issue)
+            .Where(a => wanted.All(w => w.Id != a.InterfaceId)).ToList()
+            .Select(a => new AdapterItem(a.InterfaceId, a.Name,
+                T("settings.adapter." + a.Issue) + (a.IsVirtual ? " · " + T("settings.virtual") : ""), false, null)));
         // 바뀐 것이 없으면 그대로 둔다. 창을 누르는 순간 다시 채우면 첫 클릭이 사라진다
-        if (wanted.Select(a => (a.Id, a.Name, a.Detail, a.IsChecked))
-            .SequenceEqual(Adapters.Select(a => (a.Id, a.Name, a.Detail, a.IsChecked)))) return;
+        if (wanted.Select(a => (a.Id, a.Name, a.Detail, a.IsChecked, a.IsAvailable))
+            .SequenceEqual(Adapters.Select(a => (a.Id, a.Name, a.Detail, a.IsChecked, a.IsAvailable)))) return;
         Adapters.Clear();
         foreach (var item in wanted) Adapters.Add(item);
         Raise(nameof(HasNoAdapters));
     }
 
-    public bool HasNoAdapters => Adapters.Count == 0;
+    public bool HasNoAdapters => !Adapters.Any(a => a.IsAvailable);
 
     public void ReloadAliases()
     {

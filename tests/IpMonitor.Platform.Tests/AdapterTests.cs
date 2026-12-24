@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.NetworkInformation;
+using IpMonitor.Core;
 using IpMonitor.Platform.Net;
 
 namespace IpMonitor.Platform.Tests;
@@ -56,6 +57,30 @@ public class AdapterTests
     [InlineData(NetworkInterfaceType.Unknown, false)]
     public void Interface_types(NetworkInterfaceType type, bool scannable)
         => Assert.Equal(scannable, AdapterRules.IsScannableType(type));
+
+    [Theory]
+    [InlineData(OperationalStatus.Up, NetworkInterfaceType.Ethernet, true, null)]
+    [InlineData(OperationalStatus.Up, NetworkInterfaceType.Ethernet, false, AdapterIssue.NoAddress)]
+    [InlineData(OperationalStatus.Down, NetworkInterfaceType.Ethernet, true, AdapterIssue.Disconnected)]
+    [InlineData(OperationalStatus.Down, (NetworkInterfaceType)53, false, AdapterIssue.Disconnected)]
+    [InlineData(OperationalStatus.Up, (NetworkInterfaceType)53, true, AdapterIssue.Unsupported)]
+    public void Reason_an_adapter_cannot_be_scanned(OperationalStatus status, NetworkInterfaceType type, bool address, AdapterIssue? issue)
+        => Assert.Equal(issue, AdapterRules.Issue(status, type, address));
+
+    [Theory]
+    [InlineData("Ethernet 2", "Realtek USB 2.5GbE", NetworkInterfaceType.Ethernet, true)]
+    [InlineData("vEthernet (Default Switch)", "Hyper-V Virtual Ethernet Adapter", NetworkInterfaceType.Ethernet, true)]
+    [InlineData("OpenVPN", "OpenVPN Data Channel Offload", (NetworkInterfaceType)53, true)]
+    [InlineData("eth0", "eth0", NetworkInterfaceType.Ethernet, true)]
+    [InlineData("Loopback Pseudo-Interface 1", "Software Loopback Interface 1", NetworkInterfaceType.Loopback, false)]
+    [InlineData("Local Area Connection* 9", "Microsoft Wi-Fi Direct Virtual Adapter", NetworkInterfaceType.Wireless80211, false)]
+    [InlineData("Wi-Fi-QoS Packet Scheduler-0000", "RZ616 Wi-Fi 6E 160MHz-QoS Packet Scheduler-0000", NetworkInterfaceType.Wireless80211, false)]
+    [InlineData("vSwitch (WSL (Hyper-V firewall))", "Hyper-V Virtual Switch Extension Adapter", NetworkInterfaceType.Ethernet, false)]
+    [InlineData("Ethernet (Kernel Debugger)", "Microsoft Kernel Debug Network Adapter", NetworkInterfaceType.Ethernet, false)]
+    [InlineData("veth1a2b3c", "veth1a2b3c", NetworkInterfaceType.Ethernet, false)]
+    [InlineData("awdl0", "awdl0", NetworkInterfaceType.Ethernet, false)]
+    public void Internal_interfaces_are_not_listed(string name, string description, NetworkInterfaceType type, bool listed)
+        => Assert.Equal(listed, AdapterRules.IsWorthListing(name, description, type));
 
     [Theory]
     [InlineData("192.0.2.5", true)]

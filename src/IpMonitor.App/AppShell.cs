@@ -34,6 +34,8 @@ internal sealed class AppShell
     private IPinger _pinger = null!;
     private IAutoStart _autoStart = null!;
     private Func<IReadOnlyList<ScanTarget>> _adapters = null!;
+    private Func<IReadOnlyList<UnavailableAdapter>> _unavailable = null!;
+    private SettingsViewModel? _settingsModel;
     private SettingsViewModel.VendorUpdate _vendorUpdate = null!;
     private IGlobalHotkey? _hotkey;
     private Func<string, bool>? _registerHotkey;
@@ -94,6 +96,7 @@ internal sealed class AppShell
         _pinger = new DemoPinger();
         _autoStart = new DemoAutoStart();
         _adapters = () => DemoData.Adapters;
+        _unavailable = () => DemoData.UnavailableAdapters;
         _vendorUpdate = async (current, progress, cancel) =>
         {
             for (var i = 1; i <= 10; i++)
@@ -118,6 +121,8 @@ internal sealed class AppShell
         var nics = PlatformServices.CreateInterfaces();
         _owned.Add(nics);
         _adapters = nics.GetTargets;
+        _unavailable = nics.GetUnavailable;
+        nics.Changed += () => Post(() => _settingsModel?.ReloadAdapters()); // 설정을 열어 둔 채 케이블을 꽂을 때
         _pinger = PlatformServices.CreatePinger();
         _autoStart = PlatformServices.CreateAutoStart();
 
@@ -236,13 +241,14 @@ internal sealed class AppShell
 
     private SettingsWindow CreateSettings()
     {
-        var model = new SettingsViewModel(_vm, _adapters, _autoStart, _registerHotkey, _vendorUpdate);
+        var model = _settingsModel = new SettingsViewModel(_vm, _adapters, _unavailable, _autoStart, _registerHotkey, _vendorUpdate);
         var window = new SettingsWindow(model, _options.Demo);
         window.ExitRequested += Exit;
         window.Closed += (_, _) =>
         {
             model.Dispose();
             _settings = null;
+            _settingsModel = null;
         };
         return window;
     }

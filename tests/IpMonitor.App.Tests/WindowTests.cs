@@ -145,7 +145,7 @@ public class WindowTests
     public void Vendor_update_error_is_shown_in_the_settings_window()
     {
         var h = new Harness();
-        using var s = new SettingsViewModel(h.Vm, () => [Lan], new FakeAutoStart(), null,
+        using var s = new SettingsViewModel(h.Vm, () => [Lan], () => [], new FakeAutoStart(), null,
             (_, _, _) => Task.FromResult(new VendorUpdateResult(false, "rejected", null)));
         var window = new SettingsWindow(s);
         window.Show();

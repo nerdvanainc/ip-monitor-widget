@@ -63,6 +63,7 @@ Connected devices are also checked every 2 seconds. On Windows, a device that st
 ## Limitations
 
 - **Same network only.** Devices behind a router, or on Wi-Fi with client isolation, can't be found.
+- **Adapters** can be scanned only while they are connected and have an IP address. Other adapters are dimmed in the settings, with the reason. An address starting with 169.254 is a temporary one used when DHCP gives no address, so it is shown as "No IP address assigned".
 - **Random MACs.** Phones and PCs that randomize their MAC address appear as new devices whenever it changes, and show "random MAC" instead of a vendor.
 - **Vendor names** may refer to the maker of the network chip or module rather than the product.
 - **Hostnames** appear only if the device answers over mDNS or NetBIOS, or the router's DNS knows the name. By default, ESP-IDF's mDNS doesn't answer lookups by address; enable `CONFIG_MDNS_RESPOND_REVERSE_QUERIES` in the firmware.

@@ -3,6 +3,7 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Numerics;
 using System.Text.RegularExpressions;
+using IpMonitor.Core;
 
 namespace IpMonitor.Platform.Net;
 
@@ -18,6 +19,24 @@ internal static partial class AdapterRules
     [GeneratedRegex(@"virtual|wsl|vmware|virtualbox|\btap-|wireguard|wintun|tailscale|zerotier|openvpn|\bvpn\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex VirtualProduct();
+
+    // OS나 컨테이너가 내부에서 쓰는 인터페이스. Windows에서 "* 9"로 끝나는 것은 Wi-Fi Direct, "-0000"으로 끝나는 것은 필터 드라이버다
+    [GeneratedRegex(@"^(veth(?!ernet)|vswitch |br-|cni|flannel|utun|awdl|llw|anpi|ap\d|gif\d|stf\d|sit\d|p2p)|\* ?\d+$|-\d{4}$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex InternalName();
+
+    /// <summary>스캔할 수 없을 때 설정에 이유를 보여줄 만한 어댑터인지. 사용자가 알아볼 수 없는 것은 숨긴다.</summary>
+    public static bool IsWorthListing(string name, string description, NetworkInterfaceType type)
+        => type is not (NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel)
+            && !InternalName().IsMatch(name)
+            && !description.Contains("Kernel Debug", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>스캔할 수 없는 이유. 스캔할 수 있으면 null.</summary>
+    public static AdapterIssue? Issue(OperationalStatus status, NetworkInterfaceType type, bool hasUsableAddress)
+        => status != OperationalStatus.Up ? AdapterIssue.Disconnected
+            : !IsScannableType(type) ? AdapterIssue.Unsupported
+            : !hasUsableAddress ? AdapterIssue.NoAddress
+            : null;
 
     public static bool IsVirtual(string name, string description, bool hasGateway)
     {
