@@ -2,7 +2,7 @@
 
 English (this page) · 한국어: [CHANGELOG.md](CHANGELOG.md)
 
-## Unreleased
+## 0.1.1 (2026-12-25)
 
 - Connection notices also show the hostname, MAC address and vendor.
 - Connection notices play a sound. On by default, can be turned off in the settings.
