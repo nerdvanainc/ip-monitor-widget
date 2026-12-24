@@ -268,10 +268,11 @@ public class DeviceTrackerTests
     public void Concurrent_use_does_not_throw()
     {
         var t = new DeviceTracker([], false);
+        // 교대가 촘촘하면 충돌이 되어 주소를 함께 쓰므로 시간을 벌린다
         Parallel.For(0, 2000, i =>
         {
-            t.Observe(Mac(i % 20), Ip(i % 30 + 1), At(i));
-            if (i % 7 == 0) t.CompleteSweep(Lan, At(i));
+            t.Observe(Mac(i % 20), Ip(i % 30 + 1), At(i * 100));
+            if (i % 7 == 0) t.CompleteSweep(Lan, At(i * 100));
             if (i % 11 == 0) { t.Snapshot(); t.Export(); t.Remove(Mac(i % 20)); }
         });
         var addresses = t.Snapshot().SelectMany(d => d.Addresses).ToList();

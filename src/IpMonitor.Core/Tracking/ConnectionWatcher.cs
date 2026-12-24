@@ -3,7 +3,13 @@ using System.Net;
 namespace IpMonitor.Core.Tracking;
 
 /// <summary>장치 하나의 접속 또는 끊김.</summary>
-public sealed record ConnectionChange(DeviceView Device, bool Connected);
+public sealed record ConnectionChange(DeviceView Device, bool Connected)
+{
+    /// <summary>접속해 있던 장치의 IP만 바뀌었다.</summary>
+    public bool Moved { get; init; }
+    /// <summary>최초 실행 때 원래 접속해 있던 장치다.</summary>
+    public bool AtStartup { get; init; }
+}
 
 /// <summary>
 /// 이어지는 두 상태를 견주어 접속과 끊김을 찾는다. 목록의 NEW와 달리 잠깐 끊겼다 돌아온 것도 접속으로 본다.
@@ -24,12 +30,13 @@ public sealed class ConnectionWatcher
             if (d.IsRestored) continue;
             if (!last.TryGetValue(d.Mac, out var before))
             {
-                if (d.IsOnline) changes.Add(new ConnectionChange(d, true));
+                if (d.IsOnline) changes.Add(new ConnectionChange(d, true) { AtStartup = d.IsBaseline });
                 continue;
             }
             var moved = d.IsOnline && d.Addresses.Count > 0 && !before.Addresses.Contains(d.Addresses[0]);
             // 위젯을 켰을 때 원래 접속해 있던 장치는 알리지 않는다
-            if (moved || (before.Online is { } online && online != d.IsOnline)) changes.Add(new ConnectionChange(d, d.IsOnline));
+            if (moved || (before.Online is { } online && online != d.IsOnline))
+                changes.Add(new ConnectionChange(d, d.IsOnline) { Moved = moved && before.Online == true });
         }
         last = next;
         return changes;

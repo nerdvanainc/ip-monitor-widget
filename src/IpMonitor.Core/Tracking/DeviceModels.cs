@@ -19,4 +19,8 @@ public sealed class DeviceRecord
 public sealed record DeviceView(MacAddress Mac, IReadOnlyList<IPAddress> Addresses, DateTimeOffset FirstSeen,
     DateTimeOffset LastSeen, DateTimeOffset ConnectedAt, bool IsOnline, bool IsBaseline,
     string? HostName = null, DeviceServices Services = DeviceServices.None,
-    bool IsRestored = false);
+    bool IsRestored = false, IReadOnlyList<MacAddress>? ConflictsWith = null)
+{
+    /// <summary>같은 IP를 다투는 다른 장치들. 충돌이 아니면 비어 있다.</summary>
+    public IReadOnlyList<MacAddress> ConflictsWith { get; init; } = ConflictsWith ?? [];
+}

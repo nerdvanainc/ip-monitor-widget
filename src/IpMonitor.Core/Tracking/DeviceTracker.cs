@@ -11,6 +11,18 @@ public sealed class DeviceTracker
     // 절전하는 장치는 실측에서 4바퀴(약 30초)까지 응답을 걸렀다. 이보다 짧게 끊긴 것은 새 접속으로 보지 않는다
     private static readonly TimeSpan BriefAbsence = TimeSpan.FromMinutes(2);
 
+    // 보드를 바꿔 끼우는 것은 한두 번 바뀐다. 두 장치가 같은 주소로 답하면 짧은 사이에 오락가락한다
+    private const int ConflictHandOvers = 3, HandOverLimit = 16;
+    private static readonly TimeSpan HandOverWindow = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan ConflictSilence = TimeSpan.FromMinutes(2);
+
+    /// <summary>주인이 바뀐 적 있는 주소. Parties는 충돌 중인 장치와 마지막 응답 시각이며, 비어 있으면 충돌이 아니다.</summary>
+    private sealed class Claim
+    {
+        public readonly List<(DateTimeOffset At, MacAddress From, MacAddress To)> HandOvers = new();
+        public readonly Dictionary<MacAddress, DateTimeOffset> Parties = new();
+    }
+
     private enum State
     {
         Restored,     // 저장 파일에서 읽었고 아직 응답이 없다. 같은 IP로 답하면 접속 시각을 유지한다
@@ -37,7 +49,11 @@ public sealed class DeviceTracker
 
     private readonly object gate = new();
     private readonly Dictionary<MacAddress, Device> devices = new();
+    private readonly Dictionary<IPAddress, Claim> claims = new();
     private bool baseline;
+
+    /// <summary>시험용: 주인이 바뀐 것을 기억하고 있는 주소 수.</summary>
+    internal int TrackedAddresses { get { lock (gate) return claims.Count; } }
 
     public DeviceTracker(IEnumerable<DeviceRecord> known, bool firstRun)
     {
@@ -69,7 +85,9 @@ public sealed class DeviceTracker
         if (!mac.IsUnicastDevice || ip.AddressFamily != AddressFamily.InterNetwork) return false;
         lock (gate)
         {
-            var changed = TakeAddressFromOthers(mac, ip);
+            var changed = Settle(now);
+            var contested = Contest(mac, ip, now, ref changed);
+            if (!contested) changed |= TakeAddressFromOthers(mac, ip);
 
             if (!devices.TryGetValue(mac, out var d))
             {
@@ -103,7 +121,8 @@ public sealed class DeviceTracker
             }
 
             var brief = now - d.LastSeen < BriefAbsence;
-            if ((reconnected && !brief) || newAddress)
+            // 충돌 상대에게 주소를 빼앗겼던 것은 새 접속이 아니다
+            if (((reconnected && !brief) || newAddress) && !(contested && brief))
             {
                 d.ConnectedAt = now;
                 d.IsBaseline = false;
@@ -121,6 +140,74 @@ public sealed class DeviceTracker
             d.LastSeen = now;
             return changed;
         }
+    }
+
+    private bool Contested(MacAddress mac, IPAddress ip)
+        => claims.TryGetValue(ip, out var claim) && claim.Parties.ContainsKey(mac);
+
+    // 오래 조용한 장치를 충돌에서 빼고, 더 볼 것 없는 기록을 버린다. 충돌이 바뀌었으면 true
+    private bool Settle(DateTimeOffset now)
+    {
+        var changed = false;
+        foreach (var (ip, claim) in claims)
+        {
+            // 시계가 뒤로 가도 기록이 남아 있지 않게 차이의 크기로 본다
+            claim.HandOvers.RemoveAll(h => (now - h.At).Duration() > HandOverWindow);
+            if (claim.Parties.Count > 0)
+            {
+                foreach (var (mac, seen) in claim.Parties)
+                {
+                    if ((now - seen).Duration() < ConflictSilence) continue;
+                    claim.Parties.Remove(mac);
+                    changed = true;
+                }
+                if (claim.Parties.Count < 2)
+                {
+                    claim.Parties.Clear();
+                    claim.HandOvers.Clear();
+                }
+            }
+            if (claim.Parties.Count == 0 && claim.HandOvers.Count == 0) claims.Remove(ip);
+        }
+        return changed;
+    }
+
+    // 주인이 바뀌는 것을 적는다. mac과 ip가 충돌 중이면 true이며, 이때는 다른 장치에서 주소를 빼앗지 않는다
+    private bool Contest(MacAddress mac, IPAddress ip, DateTimeOffset now, ref bool changed)
+    {
+        claims.TryGetValue(ip, out var claim);
+        if (claim is { Parties.Count: > 0 })
+        {
+            changed |= !claim.Parties.ContainsKey(mac);
+            claim.Parties[mac] = now;
+            return true;
+        }
+
+        var holders = new List<MacAddress>();
+        foreach (var (other, d) in devices)
+        {
+            if (d.Addresses.All(a => !a.Ip.Equals(ip))) continue;
+            if (other == mac) return false;
+            holders.Add(other);
+        }
+        if (holders.Count == 0) return false;
+
+        if (claim is null) claims[ip] = claim = new Claim();
+        foreach (var from in holders)
+        {
+            claim.HandOvers.Add((now, from, mac));
+            if (claim.HandOvers.Count > HandOverLimit) claim.HandOvers.RemoveAt(0);
+            var between = claim.HandOvers.Count(h => (h.From == from && h.To == mac) || (h.From == mac && h.To == from));
+            if (between < ConflictHandOvers) continue;
+
+            claim.Parties[from] = now;
+            claim.Parties[mac] = now;
+            foreach (var a in devices[from].Addresses)
+                if (a.Ip.Equals(ip)) a.Misses = 0;
+            changed = true;
+            return true;
+        }
+        return false;
     }
 
     // 주소 하나는 한 장치만 쓴다. DHCP가 다시 나눠 준 주소가 옛 장치에 남지 않게 한다
@@ -143,7 +230,7 @@ public sealed class DeviceTracker
     {
         lock (gate)
         {
-            if (!devices.TryGetValue(mac, out var d) || d.State != State.Online || d.LastSeen >= since
+            if (Contested(mac, ip) || !devices.TryGetValue(mac, out var d) || d.State != State.Online || d.LastSeen >= since
                 || d.Addresses.Find(a => a.Ip.Equals(ip)) is not { } address) return false;
             address.Misses = MissLimit;
             if (d.Addresses.All(a => a.Misses >= MissLimit)) d.State = State.Disconnected; // 마지막 IP는 남긴다
@@ -154,18 +241,20 @@ public sealed class DeviceTracker
 
     public bool CompleteSweep(IReadOnlyList<ScanTarget> completed, DateTimeOffset now)
     {
-        if (completed.Count == 0) return false;
         lock (gate)
         {
+            var changed = Settle(now);
+            if (completed.Count == 0) return changed;
             baseline = false;
-            var changed = false;
-            foreach (var d in devices.Values)
+            foreach (var (mac, d) in devices)
             {
                 if (d.State == State.Disconnected) continue;
                 foreach (var a in d.Addresses)
                 {
                     // 훑지 않은 대역(어댑터 해제 등)의 주소는 실패로 세지 않는다
-                    if (!a.Seen && completed.Any(t => Subnet.IsSwept(t, a.Ip)))
+                    // 충돌 중에는 상대가 대신 답해서 조용할 수 있다
+                    if (Contested(mac, a.Ip)) a.Misses = 0;
+                    else if (!a.Seen && completed.Any(t => Subnet.IsSwept(t, a.Ip)))
                         a.Misses = Math.Min(a.Misses + 1, MissLimit);
                     a.Seen = false;
                 }
@@ -195,10 +284,14 @@ public sealed class DeviceTracker
                 .Select(p => new DeviceView(p.Key, p.Value.Addresses.Select(a => a.Ip).ToArray(), p.Value.FirstSeen,
                     p.Value.LastSeen, p.Value.ConnectedAt, p.Value.State == State.Online, p.Value.IsBaseline,
                     p.Value.HostName, p.Value.Addresses.FirstOrDefault()?.Services ?? DeviceServices.None,
-                    p.Value.State == State.Restored))
+                    p.Value.State == State.Restored, ConflictsOf(p.Key)))
                 .ToArray();
         }
     }
+
+    private IReadOnlyList<MacAddress> ConflictsOf(MacAddress mac)
+        => claims.Values.Where(c => c.Parties.ContainsKey(mac))
+            .SelectMany(c => c.Parties.Keys).Where(m => m != mac).Distinct().OrderBy(m => m.Value).ToArray();
 
     /// <summary>이름을 바꾼다. 묻는 사이에 주소가 다른 장치로 넘어갔으면 버린다. 바뀌었으면 true.</summary>
     public bool SetHostName(MacAddress mac, IPAddress ip, string name)
