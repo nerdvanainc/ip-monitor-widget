@@ -2,7 +2,7 @@
 
 English (this page) · 한국어: [CHANGELOG.md](CHANGELOG.md)
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-25)
 
 First public version.
 

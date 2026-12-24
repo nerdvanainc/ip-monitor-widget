@@ -2,7 +2,7 @@
 
 한국어(이 문서) · English: [CHANGELOG.en.md](CHANGELOG.en.md)
 
-## 0.1.0 (미출시)
+## 0.1.0 (2026-12-25)
 
 첫 공개 버전입니다.
 
