@@ -2,7 +2,7 @@
 
 English (this page) · 한국어: [README.md](README.md)
 
-Made and maintained by [Nerdvana Inc.](https://nerdvana.co.kr) · MIT License · [Notice](NOTICE.en.md)
+Made and maintained by [Nerdvana Inc.](https://nerdvana.co.kr) · [Product page](https://nerdvana.co.kr/en/ip-monitor-widget/) · MIT License · [Notice](NOTICE.en.md)
 
 When you develop boards that join the network over DHCP, you keep opening the router's admin page just to learn which address the board got. IP Monitor Widget scans your local network continuously and shows newly connected devices, with their IP and MAC addresses, at the top of a small window. Click an IP to copy it.
 

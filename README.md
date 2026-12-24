@@ -2,7 +2,7 @@
 
 한국어(이 페이지) · English: [README.en.md](README.en.md)
 
-제작·유지보수: [Nerdvana Inc.](https://nerdvana.co.kr) (㈜너드바나) · 라이선스 MIT · [고지](NOTICE.md)
+제작·유지보수: [Nerdvana Inc.](https://nerdvana.co.kr) (㈜너드바나) · [소개 페이지](https://nerdvana.co.kr/ip-monitor-widget/) · 라이선스 MIT · [고지](NOTICE.md)
 
 DHCP로 접속하는 보드를 개발하면, 보드가 받은 IP를 알아내려고 공유기 관리 페이지를 자꾸 열게 됩니다. IP Monitor Widget은 로컬 네트워크를 계속 스캔해서 새로 접속한 장치의 IP와 MAC 주소를 작은 창 맨 위에 보여 줍니다. IP를 클릭하면 복사됩니다.
 
