@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/IpMonitor.Core/IpMonitor.Core.csproj" />
+    <Project Path="src/IpMonitor.Platform/IpMonitor.Platform.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/IpMonitor.Core.Tests/IpMonitor.Core.Tests.csproj" />
+    <Project Path="tests/IpMonitor.Platform.Tests/IpMonitor.Platform.Tests.csproj" />
+  </Folder>
+</Solution>

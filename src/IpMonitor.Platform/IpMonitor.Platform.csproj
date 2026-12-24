@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><AllowUnsafeBlocks>true</AllowUnsafeBlocks></PropertyGroup>
+  <ItemGroup><InternalsVisibleTo Include="IpMonitor.Platform.Tests" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="..\IpMonitor.Core\IpMonitor.Core.csproj" /></ItemGroup>
+</Project>

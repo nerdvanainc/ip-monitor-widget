@@ -1,0 +1,31 @@
+using System.Net;
+
+namespace IpMonitor.Core;
+
+/// <summary>스캔할 수 있는 네트워크 어댑터의 IPv4 주소 하나.</summary>
+public sealed record ScanTarget(
+    string InterfaceId, string Name, IPAddress LocalAddress, int PrefixLength, bool HasGateway, bool IsVirtual);
+
+/// <summary>어댑터 조회와 변경 알림. Changed는 임의의 스레드에서 올 수 있다.</summary>
+public interface INetworkInterfaces : IDisposable
+{
+    IReadOnlyList<ScanTarget> GetTargets();
+    event Action? Changed;
+}
+
+/// <summary>
+/// IP의 MAC을 알아낸다. 여러 스레드가 동시에 부르며, 응답이 없으면 몇 초 막힐 수 있다.
+/// 응답이 없으면 null. 스캔 자체가 불가능한 오류(어댑터 소실 등)는 예외로 알린다.
+/// </summary>
+public interface IArpProber
+{
+    MacAddress? Resolve(ScanTarget target, IPAddress address, CancellationToken cancel);
+}
+
+/// <summary>PING 한 번의 결과. 실패면 RoundtripMs는 null이고 Error에 짧은 이유 코드가 들어간다.</summary>
+public sealed record PingReply(double? RoundtripMs, string? Error);
+
+public interface IPinger
+{
+    Task<PingReply> SendAsync(IPAddress address, int timeoutMs, CancellationToken cancel);
+}
