@@ -94,10 +94,12 @@ public class HostNameTests
     private sealed class FakeProber : IServiceProber
     {
         public int Asked;
-        public DeviceServices? Answer;
-        public Task<DeviceServices?> ProbeAsync(IPAddress address, CancellationToken cancel)
+        public IReadOnlyList<int>? Answer;
+        public IReadOnlyList<int> Ports = [];
+        public Task<IReadOnlyList<int>?> ProbeAsync(IPAddress address, IReadOnlyList<int> ports, CancellationToken cancel)
         {
             Asked++;
+            Ports = ports;
             return Task.FromResult(Answer);
         }
     }
@@ -106,8 +108,8 @@ public class HostNameTests
     [Fact]
     public void Services_are_probed_a_few_times_after_connecting_then_every_30_minutes()
     {
-        var p = new FakeProber { Answer = DeviceServices.Telnet };
-        using var l = new ServiceLookup(p, (_, _, s) => Assert.Equal(DeviceServices.Telnet, s));
+        var p = new FakeProber { Answer = [23] };
+        using var l = new ServiceLookup(p, () => [], (_, _, s) => Assert.Equal([23], s));
         var asked = new List<int>();
         for (var s = 0; s <= 4000; s += 5)
         {
@@ -121,8 +123,35 @@ public class HostNameTests
     [Fact]
     public void A_silent_device_does_not_report_closed_services()
     {
-        using var l = new ServiceLookup(new FakeProber(), (_, _, _) => Assert.Fail("unknown is not closed"));
+        using var l = new ServiceLookup(new FakeProber(), () => [], (_, _, _) => Assert.Fail("unknown is not closed"));
         l.OnSeen(Mac(1), Ip(5), false, T0);
+    }
+
+    [Fact]
+    public void The_basic_ports_and_at_most_eight_extra_ones_are_probed()
+    {
+        var p = new FakeProber();
+        IReadOnlyList<int> extra = [5000, 80, 502, 502];
+        using var l = new ServiceLookup(p, () => extra, (_, _, _) => { });
+        l.OnSeen(Mac(1), Ip(5), false, T0);
+        Assert.Equal([22, 23, 80, 502, 5000], p.Ports);
+
+        extra = Enumerable.Range(1000, 20).ToArray();
+        l.OnSeen(Mac(1), Ip(5), true, T0.AddSeconds(1));
+        Assert.Equal([22, 23, 80, .. Enumerable.Range(1000, 8)], p.Ports);
+    }
+
+    [Fact]
+    public void Recheck_probes_again_without_waiting()
+    {
+        var p = new FakeProber();
+        using var l = new ServiceLookup(p, () => [], (_, _, _) => { });
+        l.OnSeen(Mac(1), Ip(5), false, T0);
+        l.OnSeen(Mac(1), Ip(5), false, T0.AddSeconds(1));
+        Assert.Equal(1, p.Asked);
+        l.Recheck();
+        l.OnSeen(Mac(1), Ip(5), false, T0.AddSeconds(2));
+        Assert.Equal(2, p.Asked);
     }
 
     [Fact]
@@ -130,16 +159,17 @@ public class HostNameTests
     {
         var t = new DeviceTracker([], false);
         t.Observe(Mac(1), Ip(5), T0);
-        Assert.True(t.SetServices(Mac(1), Ip(5), DeviceServices.Ssh));
-        Assert.False(t.SetServices(Mac(1), Ip(5), DeviceServices.Ssh));
-        Assert.Equal(DeviceServices.Ssh, t.Snapshot().Single().Services);
+        Assert.Empty(t.Snapshot().Single().OpenPorts);
+        Assert.True(t.SetOpenPorts(Mac(1), Ip(5), [22]));
+        Assert.False(t.SetOpenPorts(Mac(1), Ip(5), new List<int> { 22 })); // 내용이 같으면 바뀐 것이 아니다
+        Assert.Equal([22], t.Snapshot().Single().OpenPorts);
         t.Observe(Mac(1), Ip(6), T0.AddSeconds(1)); // 새 주소가 대표가 되면 아직 모르는 상태다
-        Assert.Equal(DeviceServices.None, t.Snapshot().Single().Services);
-        Assert.False(t.SetServices(Mac(1), Ip(9), DeviceServices.Ssh));
+        Assert.Empty(t.Snapshot().Single().OpenPorts);
+        Assert.False(t.SetOpenPorts(Mac(1), Ip(9), [22]));
     }
 
     [Fact]
-    public void Tracker_keeps_the_name_only_while_the_device_owns_the_address()
+        public void Tracker_keeps_the_name_only_while_the_device_owns_the_address()
     {
         var t = new DeviceTracker([], false);
         t.Observe(Mac(1), Ip(5), T0);

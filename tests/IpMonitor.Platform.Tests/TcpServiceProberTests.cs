@@ -19,9 +19,12 @@ public class TcpServiceProberTests
         closed.Bind(new IPEndPoint(IPAddress.Loopback, 0));
         static int Port(EndPoint? e) => ((IPEndPoint)e!).Port;
 
-        var prober = new TcpServiceProber(TimeSpan.FromSeconds(10), (DeviceServices.Ssh, Port(ssh.LocalEndpoint)),
-            (DeviceServices.Telnet, Port(closed.LocalEndPoint)), (DeviceServices.Http, Port(http.LocalEndpoint)));
-        Assert.Equal(DeviceServices.Ssh | DeviceServices.Http, await prober.ProbeAsync(IPAddress.Loopback, CancellationToken.None));
+        var prober = new TcpServiceProber(TimeSpan.FromSeconds(10));
+        int[] ports = [Port(http.LocalEndpoint), Port(closed.LocalEndPoint), Port(ssh.LocalEndpoint)];
+        Assert.Equal(new[] { Port(ssh.LocalEndpoint), Port(http.LocalEndpoint) }.Order(),
+            await prober.ProbeAsync(IPAddress.Loopback, ports, CancellationToken.None));
+        // 모두 거절해도 반응은 있었으므로 null이 아니다
+        Assert.Empty((await prober.ProbeAsync(IPAddress.Loopback, [Port(closed.LocalEndPoint)], CancellationToken.None))!);
     }
 
     [Fact]
@@ -30,6 +33,6 @@ public class TcpServiceProberTests
         using var cancel = new CancellationTokenSource();
         cancel.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => new TcpServiceProber().ProbeAsync(IPAddress.Loopback, cancel.Token));
+            () => new TcpServiceProber().ProbeAsync(IPAddress.Loopback, [22], cancel.Token));
     }
 }

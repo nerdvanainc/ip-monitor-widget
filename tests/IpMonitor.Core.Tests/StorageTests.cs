@@ -174,6 +174,59 @@ public class StorageTests : IDisposable
     }
 
     [Fact]
+    public void A_file_without_the_new_properties_keeps_the_defaults()
+    {
+        File.WriteAllText(FilePath, """{"Version":1,"Aliases":{},"Settings":{"HighlightMinutes":7}}""");
+        var d = new JsonStore(FilePath).Load();
+        Assert.Equal(7, d.Settings.HighlightMinutes);
+        Assert.False(d.Settings.NotifyNew);
+        Assert.True(d.Settings.NotifyConflict);
+        Assert.Equal(("", "", "", ""), (d.Settings.NotifyNewFilter, d.Settings.SshCommand, d.Settings.TelnetCommand, d.Settings.ExtraPorts));
+        Assert.Empty(d.SshUsers);
+    }
+
+    [Fact]
+    public void New_values_are_normalized_and_survive_a_round_trip()
+    {
+        var longText = new string('x', 400);
+        File.WriteAllText(FilePath, $$"""
+            {"SshUsers":{"02-00-00-00-00-01":"pi","02:00:00:00:00:02":"","02:00:00:00:00:03":"-oX","02:00:00:00:00:04":null,"bad":"a"},
+             "Settings":{"NotifyNew":true,"NotifyConflict":false,"NotifyNewFilter":"{{longText}}","SshCommand":"{{longText}}",
+              "TelnetCommand":null,"ExtraPorts":"502 Modbus, 22"} }
+            """);
+        var store = new JsonStore(FilePath);
+        var d = store.Load();
+        Assert.Equal(new Dictionary<string, string> { [M1] = "pi", [Mac(2).ToString()] = "" }, d.SshUsers);
+        Assert.Equal(300, d.Settings.NotifyNewFilter.Length);
+        Assert.Equal(300, d.Settings.SshCommand.Length);
+        Assert.Equal("", d.Settings.TelnetCommand);
+        Assert.Equal("", d.Settings.ExtraPorts);
+
+        d.Settings.ExtraPorts = " 502 Modbus ";
+        Assert.True(store.Save(d));
+        var back = store.Load();
+        Assert.Equal("502 Modbus", back.Settings.ExtraPorts);
+        Assert.True(back.Settings.NotifyNew);
+        Assert.False(back.Settings.NotifyConflict);
+        Assert.Equal("pi", back.SshUsers[M1]);
+
+        File.WriteAllText(FilePath, """{"SshUsers":null,"Settings":{"NotifyNewFilter":null,"SshCommand":null,"ExtraPorts":null}}""");
+        back = store.Load();
+        Assert.Empty(back.SshUsers);
+        Assert.Equal(("", "", ""), (back.Settings.NotifyNewFilter, back.Settings.SshCommand, back.Settings.ExtraPorts));
+    }
+
+    [Fact]
+    public void Ssh_user_entry_protects_a_record_from_pruning()
+    {
+        var now = new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero);
+        var data = new AppData { Devices = [new DeviceRecord { Mac = M1, LastSeen = now.AddDays(-200) }] };
+        data.SshUsers[M1] = "";
+        data.Prune(now);
+        Assert.Single(data.Devices);
+    }
+
+    [Fact]
     public void Prune_removes_old_records_without_alias()
     {
         var now = new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero);

@@ -122,13 +122,13 @@ internal sealed class DemoPinger : IPinger
 
 internal sealed class DemoServiceProber : IServiceProber
 {
-    public Task<DeviceServices?> ProbeAsync(IPAddress address, CancellationToken cancel)
-        => Task.FromResult<DeviceServices?>(address.ToString() switch
+    public Task<IReadOnlyList<int>?> ProbeAsync(IPAddress address, IReadOnlyList<int> ports, CancellationToken cancel)
+        => Task.FromResult<IReadOnlyList<int>?>(address.ToString() switch
         {
-            "192.0.2.57" => DeviceServices.Telnet | DeviceServices.Http,
-            "192.0.2.83" => DeviceServices.Http,
-            "192.0.2.20" or "192.0.2.120" => DeviceServices.Ssh | DeviceServices.Http,
-            _ => DeviceServices.None,
+            "192.0.2.57" => [23, 80],
+            "192.0.2.83" => [80],
+            "192.0.2.20" or "192.0.2.120" => [22, 80],
+            _ => [],
         });
 }
 

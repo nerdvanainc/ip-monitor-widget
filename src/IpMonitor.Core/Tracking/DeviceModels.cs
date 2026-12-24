@@ -18,5 +18,9 @@ public sealed class DeviceRecord
 /// <summary>화면에 보여 줄 시점의 장치 상태. IsRestored는 저장된 기록만 있고 아직 확인하지 못했다는 뜻이다. Addresses는 다른 장치에 IP를 모두 빼앗기면 비어 있을 수 있다.</summary>
 public sealed record DeviceView(MacAddress Mac, IReadOnlyList<IPAddress> Addresses, DateTimeOffset FirstSeen,
     DateTimeOffset LastSeen, DateTimeOffset ConnectedAt, bool IsOnline, bool IsBaseline,
-    string? HostName = null, DeviceServices Services = DeviceServices.None,
-    bool IsRestored = false);
+    string? HostName = null, IReadOnlyList<int>? OpenPorts = null,
+    bool IsRestored = false)
+{
+    /// <summary>대표 IP에서 열린 포트. 오름차순이며 모르면 비어 있다.</summary>
+    public IReadOnlyList<int> OpenPorts { get; init; } = OpenPorts ?? [];
+}

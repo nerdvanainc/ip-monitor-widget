@@ -2,6 +2,7 @@ using IpMonitor.Core;
 using IpMonitor.Platform.Arp;
 using IpMonitor.Platform.AutoStart;
 using IpMonitor.Platform.Hotkey;
+using IpMonitor.Platform.Launching;
 using IpMonitor.Platform.Naming;
 using IpMonitor.Platform.Net;
 using IpMonitor.Platform.Ping;
@@ -22,6 +23,8 @@ public static class PlatformServices
     public static IHostNameResolver CreateHostNameResolver() => new HostNameResolver();
 
     public static IServiceProber CreateServiceProber() => new TcpServiceProber();
+
+    public static ITerminalLauncher CreateTerminalLauncher() => TerminalLauncher.ForThisOS();
 
     public static INoticeSound CreateNoticeSound() => NoticeSound.ForThisOS();
 

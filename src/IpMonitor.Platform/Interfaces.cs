@@ -1,3 +1,5 @@
+using System.Net;
+
 namespace IpMonitor.Platform;
 
 /// <summary>로그인할 때 자동 실행. 관리자 권한이 필요 없는 사용자 단위 설정만 쓴다.</summary>
@@ -22,4 +24,12 @@ public interface IGlobalHotkey : IDisposable
 public interface INoticeSound
 {
     void Play(bool connected);
+}
+
+/// <summary>SSH, TELNET 접속 창을 띄운다. command가 비어 있으면 OS에 맞춰 고른다. 띄우지 못하면 false.</summary>
+public interface ITerminalLauncher
+{
+    bool OpenSsh(IPAddress address, string? user, string command);
+
+    bool OpenTelnet(IPAddress address, string command);
 }

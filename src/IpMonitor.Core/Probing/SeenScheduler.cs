@@ -15,6 +15,7 @@ public sealed class SeenScheduler(Func<MacAddress, IPAddress, CancellationToken,
         public DateTimeOffset Due;
         public int Misses;
         public bool Busy;
+        public bool Again;
     }
 
     private readonly Dictionary<(MacAddress, IPAddress), Entry> entries = new();
@@ -35,6 +36,19 @@ public sealed class SeenScheduler(Func<MacAddress, IPAddress, CancellationToken,
         _ = AskAsync(mac, ip, entry, now);
     }
 
+    /// <summary>모든 항목이 다음 OnSeen에서 바로 묻게 한다. 묻는 중인 것은 끝난 뒤 한 번 더 묻는다.</summary>
+    public void Reset()
+    {
+        lock (entries)
+        {
+            foreach (var entry in entries.Values)
+            {
+                (entry.Due, entry.Misses) = (DateTimeOffset.MinValue, 0);
+                entry.Again = entry.Busy;
+            }
+        }
+    }
+
     private async Task AskAsync(MacAddress mac, IPAddress ip, Entry entry, DateTimeOffset now)
     {
         var done = false;
@@ -53,7 +67,8 @@ public sealed class SeenScheduler(Func<MacAddress, IPAddress, CancellationToken,
         lock (entries)
         {
             entry.Busy = false;
-            if (done) (entry.Due, entry.Misses) = (now + refresh, 0);
+            if (entry.Again) (entry.Again, entry.Due, entry.Misses) = (false, now, 0);
+            else if (done) (entry.Due, entry.Misses) = (now + refresh, 0);
             else entry.Due = now + retry[Math.Min(entry.Misses++, retry.Count - 1)];
         }
     }

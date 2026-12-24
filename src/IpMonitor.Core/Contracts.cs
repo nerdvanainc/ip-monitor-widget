@@ -47,12 +47,11 @@ public interface IHostNameResolver
     Task<string?> ResolveAsync(IPAddress address, CancellationToken cancel);
 }
 
-/// <summary>접속을 받는 포트. 포트가 열렸다는 뜻이며 로그인이 되는지는 확인하지 않는다.</summary>
-[Flags]
-public enum DeviceServices { None = 0, Ssh = 1, Telnet = 2, Http = 4 }
-
-/// <summary>열린 포트를 확인한다. 장치가 아무 반응도 하지 않아 알 수 없으면 null.</summary>
+/// <summary>
+/// 접속을 받는 포트를 확인한다. 포트가 열렸다는 뜻이며 로그인이 되는지는 확인하지 않는다.
+/// 열린 포트를 오름차순으로 돌려주고, 장치가 아무 반응도 하지 않아 알 수 없으면 null.
+/// </summary>
 public interface IServiceProber
 {
-    Task<DeviceServices?> ProbeAsync(IPAddress address, CancellationToken cancel);
+    Task<IReadOnlyList<int>?> ProbeAsync(IPAddress address, IReadOnlyList<int> ports, CancellationToken cancel);
 }

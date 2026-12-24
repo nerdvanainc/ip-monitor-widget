@@ -7,7 +7,7 @@ internal static class CsvReader
 {
     private const int MaxFieldLength = 64 * 1024;
 
-    public static IEnumerable<List<string>> Read(TextReader reader)
+    public static IEnumerable<List<string>> Read(TextReader reader, char separator = ',')
     {
         var row = new List<string>();
         var field = new StringBuilder();
@@ -25,7 +25,7 @@ internal static class CsvReader
                 else quoted = false;
             }
             else if (c == '"' && field.Length == 0) quoted = true;
-            else if (c == ',') { row.Add(field.ToString()); field.Clear(); }
+            else if (c == separator) { row.Add(field.ToString()); field.Clear(); }
             else if (c is '\r' or '\n')
             {
                 if (c == '\r' && reader.Peek() == '\n') reader.Read();
