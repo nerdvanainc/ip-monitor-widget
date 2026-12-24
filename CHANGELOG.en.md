@@ -2,15 +2,15 @@
 
 English (this page) · 한국어: [CHANGELOG.md](CHANGELOG.md)
 
-## Unreleased
+## 0.1.3 (2026-12-25)
 
 - The settings show the version, the maker and links to the company website, product page and GitHub.
 
-## 0.1.2 (2026-12-25)
+## 0.1.2 (no packages, included in 0.1.3)
 
 - The settings also list adapters that can't be scanned, dimmed and with the reason (not connected, no IP address assigned and so on).
 
-## 0.1.1 (no packages, included in 0.1.2)
+## 0.1.1 (no packages, included in 0.1.3)
 
 - Connection notices also show the hostname, MAC address and vendor.
 - Connection notices play a sound. On by default, can be turned off in the settings.
