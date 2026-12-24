@@ -1,0 +1,37 @@
+using IpMonitor.Core.Tracking;
+
+namespace IpMonitor.Core.Storage;
+
+/// <summary>위젯 설정. System.Text.Json은 필드를 무시하므로 속성으로 둔다.</summary>
+public sealed class AppSettings
+{
+    public int HighlightMinutes { get; set; } = 5;
+    public bool AlwaysOnTop { get; set; }
+    public string Language { get; set; } = "auto";
+    public bool AutoStartAsked { get; set; }
+    public string Hotkey { get; set; } = "Ctrl+Alt+Shift+I";
+    public double? Left { get; set; }
+    public double? Top { get; set; }
+    public double? Width { get; set; }
+    public double? Height { get; set; }
+    public bool DisconnectedExpanded { get; set; }
+    public int ScanThreads { get; set; } = 128;
+    /// <summary>어댑터 ID별 선택. 없는 어댑터는 기본 규칙을 따른다.</summary>
+    public Dictionary<string, bool> Interfaces { get; set; } = new();
+}
+
+/// <summary>저장 파일 한 개의 내용.</summary>
+public sealed class AppData
+{
+    private static readonly TimeSpan KeepUnnamed = TimeSpan.FromDays(90);
+
+    public int Version { get; set; } = 1;
+    /// <summary>키는 MacAddress.ToString() 표기다.</summary>
+    public Dictionary<string, string> Aliases { get; set; } = new();
+    public List<DeviceRecord> Devices { get; set; } = new();
+    public AppSettings Settings { get; set; } = new();
+
+    /// <summary>90일 넘게 보이지 않았고 별명도 없는 기록을 지운다.</summary>
+    public void Prune(DateTimeOffset now)
+        => Devices.RemoveAll(d => now - d.LastSeen > KeepUnnamed && !Aliases.ContainsKey(d.Mac));
+}

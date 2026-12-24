@@ -1,0 +1,19 @@
+using System.Net;
+
+namespace IpMonitor.Core.Tracking;
+
+/// <summary>저장 파일에 남기는 장치 한 개.</summary>
+public sealed class DeviceRecord
+{
+    public string Mac { get; set; } = "";
+    /// <summary>첫 항목이 대표 IP다.</summary>
+    public List<string> Addresses { get; set; } = new();
+    public DateTimeOffset FirstSeen { get; set; }
+    public DateTimeOffset LastSeen { get; set; }
+    public DateTimeOffset ConnectedAt { get; set; }
+    public bool IsBaseline { get; set; }
+}
+
+/// <summary>화면에 보여 줄 시점의 장치 상태. Addresses는 다른 장치에 IP를 모두 빼앗기면 비어 있을 수 있다.</summary>
+public sealed record DeviceView(MacAddress Mac, IReadOnlyList<IPAddress> Addresses, DateTimeOffset FirstSeen,
+    DateTimeOffset LastSeen, DateTimeOffset ConnectedAt, bool IsOnline, bool IsBaseline);

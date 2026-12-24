@@ -7,4 +7,7 @@
     <Project Path="tests/IpMonitor.Core.Tests/IpMonitor.Core.Tests.csproj" />
     <Project Path="tests/IpMonitor.Platform.Tests/IpMonitor.Platform.Tests.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/BuildVendors/BuildVendors.csproj" />
+  </Folder>
 </Solution>

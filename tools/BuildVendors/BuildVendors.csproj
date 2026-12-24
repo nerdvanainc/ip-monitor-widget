@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 내장 제조사 목록을 만드는 개발용 도구. 배포에 넣지 않는다. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsPublishable>false</IsPublishable>
+  </PropertyGroup>
+  <ItemGroup><ProjectReference Include="..\..\src\IpMonitor.Core\IpMonitor.Core.csproj" /></ItemGroup>
+</Project>
