@@ -47,6 +47,7 @@ internal static class DemoData
             var alias = language == "ko" ? s.Ko : s.En;
             if (alias.Length > 0) data.Aliases[s.Mac] = alias;
         }
+        data.Notify.Add(Samples[0].Mac);
         return data;
     }
 

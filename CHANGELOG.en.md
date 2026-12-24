@@ -9,6 +9,7 @@ First public version.
 - Scans the local network continuously with many threads and lists devices by connection time, newest first, with IP and MAC addresses. Click an IP to copy it.
 - Configurable scan range (CIDR, start-end, single IP, or several).
 - Aliases tied to the MAC address, so they survive IP changes.
+- Per-device notifications when it connects or disconnects (off by default).
 - A PING window per device: response time, loss, min/avg/max.
 - Hostnames (mDNS, NetBIOS, router DNS).
 - Labels for open SSH, Telnet and HTTP ports.

@@ -169,6 +169,11 @@ public partial class WidgetWindow : Window
         if (Row(sender) is { } row) _vm.Recheck(row);
     }
 
+    private void Notify_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Row(sender) is { } row) _vm.ToggleNotify(row);
+    }
+
     private void Ping_Click(object? sender, RoutedEventArgs e)
     {
         if (Row(sender) is { } row) _vm.RequestPing(row);

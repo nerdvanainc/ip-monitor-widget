@@ -5,7 +5,8 @@ namespace IpMonitor.App.ViewModels;
 
 /// <summary>카드에 되풀이되는 문구. 언어마다 하나를 만들어 모든 줄이 함께 쓴다.</summary>
 public sealed record RowTexts(string CopyIp, string CopyMac, string CopyHost, string Recheck, string SshTip, string TelnetTip, string HttpTip, string OpenBrowser, string EditAlias, string Ping,
-    string Forget, string New, string AddAlias, string Copied, string CopyHint, string PingButton)
+    string Forget, string New, string AddAlias, string Copied, string CopyHint, string PingButton,
+    string NotifyOn, string NotifyOff, string NotifyTip)
 {
     public static RowTexts For(string language)
     {
@@ -13,7 +14,7 @@ public sealed record RowTexts(string CopyIp, string CopyMac, string CopyHost, st
         return new RowTexts(T("menu.copy_ip"), T("menu.copy_mac"), T("menu.copy_host"), T("menu.recheck"), T("service.ssh_tip"),
             T("service.telnet_tip"), T("service.http_tip"), T("menu.open_browser"), T("menu.edit_alias"),
             T("menu.ping"), T("menu.forget"), T("widget.new"), T("widget.add_alias"), T("widget.copied"),
-            T("widget.copy_hint"), T("widget.ping"));
+            T("widget.copy_hint"), T("widget.ping"), T("menu.notify_on"), T("menu.notify_off"), T("widget.notify_tip"));
     }
 }
 
@@ -24,7 +25,7 @@ public sealed class RowViewModel(MacAddress mac) : ObservableObject
 
     private string _ipText = NoAddress, _alias = "", _editText = "", _line2 = "", _moreText = "", _moreTip = "", _hostName = "";
     private DeviceServices _services;
-    private bool _hasIp, _isOnline, _isHighlighted, _isEditing, _isCopied;
+    private bool _hasIp, _isOnline, _isHighlighted, _isEditing, _isCopied, _isNotifying;
     private RowTexts _texts = RowTexts.For("en");
 
     public MacAddress Mac { get; } = mac;
@@ -54,7 +55,10 @@ public sealed class RowViewModel(MacAddress mac) : ObservableObject
     public string MoreText { get => _moreText; set { if (Set(ref _moreText, value)) Raise(nameof(HasMore)); } }
     public string MoreTip { get => _moreTip; set => Set(ref _moreTip, value); }
     public bool HasMore => _moreText.Length > 0;
-    public RowTexts Texts { get => _texts; set => Set(ref _texts, value); }
+    public RowTexts Texts { get => _texts; set { if (Set(ref _texts, value)) Raise(nameof(NotifyMenuText)); } }
+
+    public bool IsNotifying { get => _isNotifying; set { if (Set(ref _isNotifying, value)) Raise(nameof(NotifyMenuText)); } }
+    public string NotifyMenuText => _isNotifying ? _texts.NotifyOff : _texts.NotifyOn;
 
     public bool IsOnline
     {

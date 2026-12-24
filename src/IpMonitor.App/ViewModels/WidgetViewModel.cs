@@ -14,6 +14,9 @@ using IpMonitor.Core.Vendors;
 
 namespace IpMonitor.App.ViewModels;
 
+/// <summary>화면에 띄울 접속 또는 끊김 알림. 문구는 이미 화면 언어로 되어 있다.</summary>
+public sealed record DeviceNotice(MacAddress Mac, bool Connected, string Name, string Text);
+
 /// <summary>
 /// 위젯 화면의 상태. 스캐너 사건은 작업 스레드에서 받아 추적기에 넣고, 화면은 잠깐 모았다가 화면 스레드에서 고친다.
 /// 사건 처리를 뺀 공개 멤버는 화면 스레드에서만 부른다.
@@ -33,6 +36,7 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
     private readonly TimeProvider _time;
     private readonly CultureInfo _culture;
     private readonly Dictionary<MacAddress, RowViewModel> _rows = new();
+    private readonly ConnectionWatcher _watcher = new();
     private readonly RebuildGate _gate = new();
     private readonly EditTracker<RowViewModel> _edit = new();
     private readonly ITimer _refreshTimer, _minuteTimer, _copiedTimer, _noticeTimer;
@@ -109,6 +113,7 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
     public Func<Uri, Task<bool>>? OpenUri { get; set; }
 
     public event Action<MacAddress>? PingRequested;
+    public event Action<DeviceNotice>? DeviceNotified;
 
     public string Title => Strings.Get("app.name", _language);
     public string SettingsText => Strings.Get("widget.settings", _language);
@@ -231,6 +236,8 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
     public void Rebuild()
     {
         UpdateStatus();
+        var devices = _tracker.Snapshot();
+        NotifyChanges(devices); // 별명을 편집하는 중에도 알린다
         if (!_gate.TryEnter()) return;
 
         var now = _time.GetLocalNow();
@@ -238,7 +245,7 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
         var connected = new List<RowViewModel>();
         var disconnected = new List<RowViewModel>();
         var alive = new HashSet<MacAddress>();
-        foreach (var view in _tracker.Snapshot())
+        foreach (var view in devices)
         {
             // 범위 밖은 더 확인하지 않아 상태가 낡으므로 보이지 않게 한다. 기록은 남아 범위를 풀면 돌아온다
             if (_ranges is { } ranges && view.Addresses.Count > 0 && !view.Addresses.Any(ranges.Contains)) continue;
@@ -254,6 +261,27 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
         UpdateCounts();
     }
 
+    private void NotifyChanges(IReadOnlyList<DeviceView> devices)
+    {
+        foreach (var (device, connected) in _watcher.Update(devices))
+        {
+            var mac = device.Mac.ToString();
+            if (!Data.Notify.Contains(mac)) continue;
+            var name = StoredAlias(device.Mac) is { Length: > 0 } alias ? alias : device.HostName ?? mac;
+            var text = Strings.Get(connected ? "notice.connected" : "notice.disconnected", _language);
+            if (device.Addresses.Count > 0) text += " · " + device.Addresses[0];
+            DeviceNotified?.Invoke(new DeviceNotice(device.Mac, connected, name, text));
+        }
+    }
+
+    /// <summary>이 장치의 접속/끊김 알림을 켜거나 끈다.</summary>
+    public void ToggleNotify(RowViewModel row)
+    {
+        if (!Data.Notify.Remove(row.MacText)) Data.Notify.Add(row.MacText);
+        row.IsNotifying = Data.Notify.Contains(row.MacText);
+        Persist();
+    }
+
     private void Fill(RowViewModel row, DeviceView view, DateTimeOffset now, TimeSpan window)
     {
         row.Texts = _texts;
@@ -262,6 +290,7 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
         row.MoreText = view.Addresses.Count > 1 ? "+" + (view.Addresses.Count - 1).ToString(CultureInfo.InvariantCulture) : "";
         row.MoreTip = string.Join("\n", view.Addresses.Skip(1));
         row.HostName = view.HostName ?? "";
+        row.IsNotifying = Data.Notify.Contains(row.MacText);
         row.Services = view.IsOnline && _checkServices ? view.Services : DeviceServices.None;
         row.IsOnline = view.IsOnline;
         row.IsHighlighted = view.IsOnline && !view.IsBaseline && now - view.ConnectedAt < window;
@@ -562,6 +591,7 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
     {
         Version = Data.Version,
         Aliases = new Dictionary<string, string>(Data.Aliases),
+        Notify = [.. Data.Notify],
         Devices = _tracker.Export(),
         // 속성이 늘어도 빠지지 않도록 통째로 복사한다
         Settings = JsonSerializer.Deserialize<AppSettings>(JsonSerializer.SerializeToUtf8Bytes(Data.Settings))!,

@@ -19,6 +19,9 @@ internal static class AppDataNormalizer
             if (alias.Length > 0 && MacAddress.TryParse(key, out var mac)) aliases[mac.ToString()] = alias;
         }
         data.Aliases = aliases;
+        data.Notify = (data.Notify ?? new())
+            .Select(m => MacAddress.TryParse(m, out var mac) && mac.IsUnicastDevice ? mac.ToString() : null)
+            .OfType<string>().Distinct().ToList();
 
         var devices = new List<DeviceRecord>();
         foreach (var d in data.Devices ?? new())

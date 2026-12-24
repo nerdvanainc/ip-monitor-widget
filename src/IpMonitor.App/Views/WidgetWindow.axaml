@@ -17,6 +17,7 @@
                         <MenuItem Header="{Binding Texts.CopyHost}" IsVisible="{Binding HasHostName}" Click="CopyHost_Click"/>
                         <MenuItem Header="{Binding Texts.OpenBrowser}" IsEnabled="{Binding HasIp}" Click="Browser_Click"/>
                         <MenuItem Header="{Binding Texts.EditAlias}" Click="EditAlias_Click"/>
+                        <MenuItem Header="{Binding NotifyMenuText}" Click="Notify_Click"/>
                         <MenuItem Header="{Binding Texts.Ping}" IsEnabled="{Binding HasIp}" Click="Ping_Click"/>
                         <MenuItem Header="{Binding Texts.Recheck}" IsVisible="{Binding IsOnline}" Click="Recheck_Click"/>
                         <MenuItem Header="{Binding Texts.Forget}" IsVisible="{Binding IsOffline}" Click="Forget_Click"/>
@@ -43,10 +44,17 @@
                                          MaxLength="500" MinHeight="0" Padding="4,1" VerticalContentAlignment="Center"
                                          PropertyChanged="AliasBox_PropertyChanged" KeyDown="AliasBox_KeyDown" LostFocus="AliasBox_LostFocus"/>
                             </Panel>
-                            <Border Grid.Column="3" Margin="8,0,0,0" Padding="5,0" CornerRadius="3" VerticalAlignment="Center"
-                                    Background="{StaticResource AccentBrush}" IsVisible="{Binding IsHighlighted}">
-                                <TextBlock Text="{Binding Texts.New}" FontSize="10" FontWeight="Bold" Foreground="{StaticResource OnAccentBrush}"/>
-                            </Border>
+                            <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border x:Name="NotifyMark" Margin="8,0,0,0" Background="Transparent" ToolTip.Tip="{Binding Texts.NotifyTip}"
+                                        IsVisible="{Binding IsNotifying}">
+                                    <PathIcon Width="12" Height="13" Foreground="{StaticResource MutedBrush}"
+                                              Data="M12,2a1.6,1.6 0 0,1 1.6,1.6v.6a6,6 0 0,1 4.4,5.8v5l2,2.6v.9h-16v-.9l2-2.6v-5a6,6 0 0,1 4.4-5.8v-.6a1.6,1.6 0 0,1 1.6-1.6z M9.8,19.8h4.4a2.2,2.2 0 0,1 -4.4,0z"/>
+                                </Border>
+                                <Border Margin="8,0,0,0" Padding="5,0" CornerRadius="3" VerticalAlignment="Center"
+                                        Background="{StaticResource AccentBrush}" IsVisible="{Binding IsHighlighted}">
+                                    <TextBlock Text="{Binding Texts.New}" FontSize="10" FontWeight="Bold" Foreground="{StaticResource OnAccentBrush}"/>
+                                </Border>
+                            </StackPanel>
                             <Button x:Name="PingButton" Grid.Column="4" Classes="outline" Content="{Binding Texts.PingButton}" Margin="8,0,0,0"
                                     IsEnabled="{Binding HasIp}" VerticalAlignment="Center" Click="Ping_Click"/>
                         </Grid>

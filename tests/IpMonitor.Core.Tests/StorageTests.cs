@@ -159,6 +159,21 @@ public class StorageTests : IDisposable
     }
 
     [Fact]
+    public void Notify_list_is_cleaned_and_protects_records_from_pruning()
+    {
+        File.WriteAllText(FilePath, $$"""{"Notify":["{{M1.ToLowerInvariant()}}","{{M1}}","bad",null]}""");
+        var data = new JsonStore(FilePath).Load();
+        Assert.Equal([M1], data.Notify);
+        File.WriteAllText(FilePath, """{"Notify":null}""");
+        Assert.Empty(new JsonStore(FilePath).Load().Notify);
+
+        var old = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        data.Devices.Add(new DeviceRecord { Mac = M1, LastSeen = old });
+        data.Prune(old.AddDays(200));
+        Assert.Single(data.Devices);
+    }
+
+    [Fact]
     public void Prune_removes_old_records_without_alias()
     {
         var now = new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero);

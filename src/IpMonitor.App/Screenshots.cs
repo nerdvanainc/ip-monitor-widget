@@ -5,7 +5,7 @@ using Avalonia.Threading;
 
 namespace IpMonitor.App;
 
-/// <summary>--demo --screenshot: 세 창을 PNG로 그리고 끝낸다.</summary>
+/// <summary>--demo --screenshot: 창들을 PNG로 그리고 끝낸다.</summary>
 internal static class Screenshots
 {
     private const double Scale = 1.5;
@@ -24,6 +24,11 @@ internal static class Screenshots
             await Settle();
             Save(ping, Path.Combine(folder, $"ping-{suffix}.png"));
             ping.Close();
+
+            var notice = shell.CreateScreenshotNotice();
+            await Settle();
+            Save(notice, Path.Combine(folder, $"notice-{suffix}.png"));
+            notice.CloseForExit();
 
             var settings = shell.CreateScreenshotSettings();
             settings.Height = 940; // 스크롤 없이 전부 담는다

@@ -38,6 +38,7 @@ internal sealed class AppShell
     private IGlobalHotkey? _hotkey;
     private Func<string, bool>? _registerHotkey;
     private SettingsWindow? _settings;
+    private NoticeWindow? _notices;
     private TrayIcon? _tray;
     private PosixSignalRegistration? _terminate;
     private bool _exited;
@@ -62,6 +63,7 @@ internal sealed class AppShell
         _window = new WidgetWindow(_vm);
         _pings = new PingWindows(_vm, _pinger, TimeProvider.System, Post);
         _vm.PingRequested += mac => _pings.Open(mac);
+        _vm.DeviceNotified += ShowNotice;
         _window.SettingsRequested += OpenSettings;
         _lifetime.ShutdownRequested += (_, _) => Cleanup();
 
@@ -217,6 +219,17 @@ internal sealed class AppShell
         if (!_exited) _window.BringToFront();
     }
 
+    private void ShowNotice(DeviceNotice notice)
+    {
+        if (_exited) return;
+        if (_notices is null)
+        {
+            _notices = new NoticeWindow { Title = _vm.Title };
+            _notices.Clicked += ShowWidget;
+        }
+        _notices.Add(notice);
+    }
+
     private SettingsWindow CreateSettings()
     {
         var model = new SettingsViewModel(_vm, _adapters, _autoStart, _registerHotkey, _vendorUpdate);
@@ -255,6 +268,7 @@ internal sealed class AppShell
         _feed.Dispose(); // 더 들어오는 결과가 없게 한 뒤 저장한다
         _pings.CloseAll();
         _settings?.Close();
+        _notices?.CloseForExit();
         _window.CloseForExit();
         _vm.Flush();
         _vm.Dispose();
@@ -277,6 +291,15 @@ internal sealed class AppShell
         var window = new PingWindow(model);
         foreach (var sample in ((DemoPinger)_pinger).History(DateTimeOffset.Now, 48)) model.Record(sample);
         model.Start(); // 실행 중인 모습으로 담는다
+        return window;
+    }
+
+    internal NoticeWindow CreateScreenshotNotice()
+    {
+        var window = new NoticeWindow();
+        var row = _vm.Connected[0];
+        window.Add(new DeviceNotice(row.Mac, false, row.Alias, Strings.Get("notice.disconnected", _vm.Language) + " · " + row.IpText));
+        window.Add(new DeviceNotice(row.Mac, true, row.Alias, Strings.Get("notice.connected", _vm.Language) + " · " + row.IpText));
         return window;
     }
 

@@ -32,10 +32,12 @@ public sealed class AppData
     public int Version { get; set; } = 1;
     /// <summary>키는 MacAddress.ToString() 표기다.</summary>
     public Dictionary<string, string> Aliases { get; set; } = new();
+    /// <summary>접속과 끊김을 알릴 장치의 MAC. 기본은 비어 있다.</summary>
+    public List<string> Notify { get; set; } = new();
     public List<DeviceRecord> Devices { get; set; } = new();
     public AppSettings Settings { get; set; } = new();
 
-    /// <summary>90일 넘게 보이지 않았고 별명도 없는 기록을 지운다.</summary>
+    /// <summary>90일 넘게 보이지 않았고 별명도 알림도 없는 기록을 지운다.</summary>
     public void Prune(DateTimeOffset now)
-        => Devices.RemoveAll(d => now - d.LastSeen > KeepUnnamed && !Aliases.ContainsKey(d.Mac));
+        => Devices.RemoveAll(d => now - d.LastSeen > KeepUnnamed && !Aliases.ContainsKey(d.Mac) && !Notify.Contains(d.Mac));
 }

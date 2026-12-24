@@ -178,7 +178,8 @@ public sealed class DeviceTracker
                 .OrderByDescending(p => p.Value.ConnectedAt).ThenBy(p => p.Key.Value)
                 .Select(p => new DeviceView(p.Key, p.Value.Addresses.Select(a => a.Ip).ToArray(), p.Value.FirstSeen,
                     p.Value.LastSeen, p.Value.ConnectedAt, p.Value.State == State.Online, p.Value.IsBaseline,
-                    p.Value.HostName, p.Value.Addresses.FirstOrDefault()?.Services ?? DeviceServices.None))
+                    p.Value.HostName, p.Value.Addresses.FirstOrDefault()?.Services ?? DeviceServices.None,
+                    p.Value.State == State.Restored))
                 .ToArray();
         }
     }
