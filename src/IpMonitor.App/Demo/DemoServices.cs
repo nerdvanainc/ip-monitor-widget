@@ -1,6 +1,7 @@
 using System.Net;
 using IpMonitor.App.Services;
 using IpMonitor.Core;
+using IpMonitor.Core.History;
 using IpMonitor.Core.Pinging;
 using IpMonitor.Core.Scanning;
 using IpMonitor.Core.Storage;
@@ -55,7 +56,27 @@ internal static class DemoData
             if (alias.Length > 0) data.Aliases[s.Mac] = alias;
         }
         data.Notify.Add(Samples[0].Mac);
+        data.Settings.ExtraPorts = "502 Modbus, 1883 MQTT";
         return data;
+    }
+
+    /// <summary>첫 장치가 몇 번 재부팅한 것처럼 보이는 이력. 파일에는 쓰지 않는다.</summary>
+    public static HistoryStore History(TimeProvider time)
+    {
+        var store = new HistoryStore(null, time);
+        var now = time.GetLocalNow();
+        if (!MacAddress.TryParse(Samples[0].Mac, out var mac)) return store;
+        void Add(double hours, HistoryEvent e) => store.Append(new HistoryEntry(now - TimeSpan.FromHours(hours),
+            e == HistoryEvent.Started ? null : mac, e, e == HistoryEvent.Started ? "" : Samples[0].Addresses[0]));
+        Add(50, HistoryEvent.Connected);
+        Add(41.3, HistoryEvent.Disconnected);
+        Add(26, HistoryEvent.Started);
+        Add(25.9, HistoryEvent.Connected);
+        Add(9.2, HistoryEvent.Disconnected);
+        Add(9.19, HistoryEvent.Connected);
+        Add(2.5, HistoryEvent.Disconnected);
+        Add(0.005, HistoryEvent.Connected);
+        return store;
     }
 
     public static IEnumerable<(MacAddress Mac, IPAddress Ip)> Online()
@@ -125,11 +146,18 @@ internal sealed class DemoServiceProber : IServiceProber
     public Task<IReadOnlyList<int>?> ProbeAsync(IPAddress address, IReadOnlyList<int> ports, CancellationToken cancel)
         => Task.FromResult<IReadOnlyList<int>?>(address.ToString() switch
         {
-            "192.0.2.57" => [23, 80],
+            "192.0.2.57" => [23, 80, 502],
             "192.0.2.83" => [80],
-            "192.0.2.20" or "192.0.2.120" => [22, 80],
+            "192.0.2.20" or "192.0.2.120" => [22, 80, 1883],
             _ => [],
         });
+}
+
+/// <summary>데모는 실제 프로그램을 띄우지 않는다.</summary>
+internal sealed class DemoTerminal : ITerminalLauncher
+{
+    public bool OpenSsh(IPAddress address, string? user, string command) => true;
+    public bool OpenTelnet(IPAddress address, string command) => true;
 }
 
 /// <summary>데모는 실제 로그인 설정을 읽거나 쓰지 않는다.</summary>

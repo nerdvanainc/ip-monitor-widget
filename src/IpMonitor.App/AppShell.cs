@@ -10,6 +10,7 @@ using IpMonitor.App.Services;
 using IpMonitor.App.ViewModels;
 using IpMonitor.App.Views;
 using IpMonitor.Core;
+using IpMonitor.Core.History;
 using IpMonitor.Core.Scanning;
 using IpMonitor.Core.Storage;
 using IpMonitor.Core.Text;
@@ -41,6 +42,8 @@ internal sealed class AppShell
     private Func<string, bool>? _registerHotkey;
     private SettingsWindow? _settings;
     private NoticeWindow? _notices;
+    private HistoryWindow? _historyWindow;
+    private HistoryStore? _history;
     private INoticeSound? _sound;
     private TrayIcon? _tray;
     private PosixSignalRegistration? _terminate;
@@ -67,6 +70,7 @@ internal sealed class AppShell
         _pings = new PingWindows(_vm, _pinger, TimeProvider.System, Post);
         _vm.PingRequested += mac => _pings.Open(mac);
         _vm.DeviceNotified += ShowNotice;
+        _vm.HistoryRequested += mac => OpenHistory(mac);
         _window.SettingsRequested += OpenSettings;
         _lifetime.ShutdownRequested += (_, _) => Cleanup();
 
@@ -108,7 +112,8 @@ internal sealed class AppShell
         };
         if (OperatingSystem.IsWindows()) _registerHotkey = _ => true;
         _vm = new WidgetViewModel(data, false, _feed, null,
-            VendorDatabase.LoadEmbedded(), time, Post, CultureInfo.CurrentUICulture, services: new DemoServiceProber());
+            VendorDatabase.LoadEmbedded(), time, Post, CultureInfo.CurrentUICulture, services: new DemoServiceProber(), history: DemoData.History(time));
+        _vm.Terminal = new DemoTerminal();
     }
 
     private void Compose()
@@ -131,6 +136,10 @@ internal sealed class AppShell
         var updater = new VendorUpdater(http, AppPaths.VendorFile(directory));
         _vendorUpdate = updater.UpdateAsync;
 
+        _history = new HistoryStore(AppPaths.HistoryFile(directory), time);
+        _history.Load();
+        _history.Append(HistoryEntry.Startup(time.GetLocalNow()));
+
         WidgetViewModel? vm = null;
         var arp = PlatformServices.CreateArpProber();
         _sound = PlatformServices.CreateNoticeSound();
@@ -139,7 +148,8 @@ internal sealed class AppShell
         _feed = new ScannerFeed(scanner, new ConnectionMonitor(arp, () => vm!.WatchList()));
         _vm = vm = new WidgetViewModel(data, !store.FileExisted, _feed, store.Save, updater.LoadBest(), time, Post,
             CultureInfo.CurrentUICulture, store.LastLoadRecovered, store.LastLoadFailed,
-            PlatformServices.CreateHostNameResolver(), PlatformServices.CreateServiceProber());
+            PlatformServices.CreateHostNameResolver(), PlatformServices.CreateServiceProber(), _history);
+        _vm.Terminal = PlatformServices.CreateTerminalLauncher();
 
         _hotkey = PlatformServices.CreateHotkey();
         if (_hotkey is not null) _registerHotkey = _hotkey.Register;
@@ -233,10 +243,29 @@ internal sealed class AppShell
         if (_notices is null)
         {
             _notices = new NoticeWindow { Title = _vm.Title };
-            _notices.Clicked += ShowWidget;
+            _notices.Clicked += clicked =>
+            {
+                ShowWidget(); // 클립보드는 창이 보여야 쓸 수 있다
+                _ = _vm.CopyNoticeAsync(clicked);
+            };
         }
         _notices.Add(notice);
         if (_vm.Data.Settings.NotifySound) _sound?.Play(notice.Connected);
+    }
+
+    internal HistoryWindow OpenHistory(MacAddress mac)
+    {
+        if (_historyWindow is null)
+        {
+            _historyWindow = new HistoryWindow(_vm) { Icon = _window.Icon };
+            _historyWindow.Closed += (_, _) => _historyWindow = null;
+        }
+        _historyWindow.Load(mac);
+        if (_historyWindow.WindowState == WindowState.Minimized) _historyWindow.WindowState = WindowState.Normal;
+        _historyWindow.Topmost = _vm.AlwaysOnTop;
+        _historyWindow.Show();
+        _historyWindow.Activate();
+        return _historyWindow;
     }
 
     private SettingsWindow CreateSettings()
@@ -278,9 +307,11 @@ internal sealed class AppShell
         _feed.Dispose(); // 더 들어오는 결과가 없게 한 뒤 저장한다
         _pings.CloseAll();
         _settings?.Close();
+        _historyWindow?.Close();
         _notices?.CloseForExit();
         _window.CloseForExit();
         _vm.Flush();
+        _history?.Flush(TimeSpan.FromSeconds(3));
         _vm.Dispose();
         _hotkey?.Dispose();
         _tray?.Dispose();

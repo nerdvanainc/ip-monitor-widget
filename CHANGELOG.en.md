@@ -2,6 +2,16 @@
 
 English (this page) · 한국어: [CHANGELOG.md](CHANGELOG.md)
 
+## Unreleased
+
+- Notification when a device connects for the first time (off by default, can be filtered by vendor or MAC). Clicking a connect notice copies the IP.
+- Connect with SSH or Telnet from the card. The program can be changed in the settings.
+- Devices answering on the same IP address are marked and reported.
+- Connection history and disconnect counts for each device.
+- Up to 8 more TCP ports to check.
+- Search by alias, IP, MAC, hostname, vendor or service (Ctrl+F).
+- Export and import of aliases and SSH user names as CSV.
+
 ## 0.1.3 (2026-12-25)
 
 - The settings show the version, the maker and links to the company website, product page and GitHub.

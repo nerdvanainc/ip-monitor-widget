@@ -16,6 +16,7 @@ public static class AppPaths
     internal static string Resolve(string? overridden, string appData)
         => string.IsNullOrWhiteSpace(overridden) ? Path.Combine(appData, Folder) : overridden;
 
+    public static string HistoryFile(string directory) => Path.Combine(directory, "history.csv");
     public static string DataFile(string directory) => Path.Combine(directory, "data.json");
     public static string VendorFile(string directory) => Path.Combine(directory, "vendors.txt.gz");
     public static string CrashLogFile(string directory) => Path.Combine(directory, "crash.log");

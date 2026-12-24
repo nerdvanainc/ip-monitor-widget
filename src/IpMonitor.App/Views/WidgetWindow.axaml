@@ -16,9 +16,13 @@
                         <MenuItem Header="{Binding Texts.CopyMac}" Click="CopyMac_Click"/>
                         <MenuItem Header="{Binding Texts.CopyHost}" IsVisible="{Binding HasHostName}" Click="CopyHost_Click"/>
                         <MenuItem Header="{Binding Texts.OpenBrowser}" IsEnabled="{Binding HasIp}" Click="Browser_Click"/>
+                        <MenuItem Header="{Binding Texts.Ssh}" IsVisible="{Binding HasSsh}" Click="Ssh_Click"/>
+                        <MenuItem Header="{Binding Texts.SshUser}" IsVisible="{Binding HasSsh}" Click="SshUser_Click"/>
+                        <MenuItem Header="{Binding Texts.Telnet}" IsVisible="{Binding HasTelnet}" Click="Telnet_Click"/>
                         <MenuItem Header="{Binding Texts.EditAlias}" Click="EditAlias_Click"/>
                         <MenuItem Header="{Binding NotifyMenuText}" Click="Notify_Click"/>
                         <MenuItem Header="{Binding Texts.Ping}" IsEnabled="{Binding HasIp}" Click="Ping_Click"/>
+                        <MenuItem Header="{Binding Texts.History}" Click="History_Click"/>
                         <MenuItem Header="{Binding Texts.Recheck}" IsVisible="{Binding IsOnline}" Click="Recheck_Click"/>
                         <MenuItem Header="{Binding Texts.Forget}" IsVisible="{Binding IsOffline}" Click="Forget_Click"/>
                     </ContextMenu>
@@ -50,6 +54,10 @@
                                     <PathIcon Width="12" Height="13" Foreground="{StaticResource MutedBrush}"
                                               Data="M12,2a1.6,1.6 0 0,1 1.6,1.6v.6a6,6 0 0,1 4.4,5.8v5l2,2.6v.9h-16v-.9l2-2.6v-5a6,6 0 0,1 4.4-5.8v-.6a1.6,1.6 0 0,1 1.6-1.6z M9.8,19.8h4.4a2.2,2.2 0 0,1 -4.4,0z"/>
                                 </Border>
+                                <Border x:Name="ConflictMark" Margin="8,0,0,0" Padding="5,0" CornerRadius="3" VerticalAlignment="Center"
+                                        Background="{StaticResource WarnBrush}" IsVisible="{Binding HasConflict}" ToolTip.Tip="{Binding ConflictTip}">
+                                    <TextBlock Text="{Binding Texts.Conflict}" FontSize="10" FontWeight="Bold" Foreground="{StaticResource OnAccentBrush}"/>
+                                </Border>
                                 <Border Margin="8,0,0,0" Padding="5,0" CornerRadius="3" VerticalAlignment="Center"
                                         Background="{StaticResource AccentBrush}" IsVisible="{Binding IsHighlighted}">
                                     <TextBlock Text="{Binding Texts.New}" FontSize="10" FontWeight="Bold" Foreground="{StaticResource OnAccentBrush}"/>
@@ -64,12 +72,22 @@
                             <TextBlock Grid.Row="1" Grid.ColumnSpan="{Binding Line2Span}" Classes="muted small" Text="{Binding Line2}"
                                        ToolTip.Tip="{Binding Line2}" TextTrimming="CharacterEllipsis"/>
                             <StackPanel Grid.Column="1" Grid.RowSpan="2" Orientation="Horizontal" Spacing="4" Margin="8,0,0,0" VerticalAlignment="Top">
-                                <Border Classes="service" IsVisible="{Binding HasSsh}" ToolTip.Tip="{Binding Texts.SshTip}"><TextBlock Text="SSH"/></Border>
-                                <Border Classes="service" IsVisible="{Binding HasTelnet}" ToolTip.Tip="{Binding Texts.TelnetTip}"><TextBlock Text="TELNET"/></Border>
+                                <Button x:Name="SshButton" Classes="outline service" Content="SSH" IsVisible="{Binding HasSsh}"
+                                        ToolTip.Tip="{Binding Texts.SshTip}" Cursor="Hand" Click="Ssh_Click"/>
+                                <Button x:Name="TelnetButton" Classes="outline service" Content="TELNET" IsVisible="{Binding HasTelnet}"
+                                        ToolTip.Tip="{Binding Texts.TelnetTip}" Cursor="Hand" Click="Telnet_Click"/>
                                 <Button x:Name="HttpButton" Classes="outline service" Content="HTTP" IsVisible="{Binding HasHttp}"
                                         ToolTip.Tip="{Binding Texts.HttpTip}" Cursor="Hand" Click="Browser_Click"/>
                             </StackPanel>
                         </Grid>
+                        <ItemsControl ItemsSource="{Binding ExtraPorts}" IsVisible="{Binding HasExtraPorts}" Margin="0,3,0,0">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:PortMark">
+                                    <Border Classes="service" Margin="0,0,4,2" ToolTip.Tip="{Binding Tip}"><TextBlock Text="{Binding Label}"/></Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </StackPanel>
                 </Grid>
             </Border>
@@ -81,19 +99,25 @@
             <Grid RowDefinitions="Auto,*">
                 <Border x:Name="Header" Background="{StaticResource BgBrush}" Padding="12,8,6,4" PointerPressed="Header_PointerPressed">
                     <StackPanel>
-                        <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
+                        <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto">
                             <TextBlock x:Name="HeaderName" Text="{Binding Title}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             <TextBlock Grid.Column="1" Classes="muted" Text="{Binding OnlineText}" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                            <Button x:Name="SettingsButton" Grid.Column="3" Classes="flat" Width="26" Height="24"
+                            <Button x:Name="SearchButton" Grid.Column="3" Classes="flat" Width="26" Height="24"
+                                    ToolTip.Tip="{Binding SearchTip}" Click="Search_Click">
+                                <PathIcon Width="13" Height="13" Data="M10,2a8,8 0 1,0 4.9,14.3l5.4,5.4 1.4-1.4-5.4-5.4a8,8 0 0,0 -6.3-12.9z M10,4a6,6 0 1,1 -.01,0z"/>
+                            </Button>
+                            <Button x:Name="SettingsButton" Grid.Column="4" Classes="flat" Width="26" Height="24"
                                     ToolTip.Tip="{Binding SettingsText}" Click="Settings_Click">
                                 <!-- 글꼴마다 톱니 글리프가 달라 직접 그린다 -->
                                 <PathIcon Width="14" Height="14" Data="M10.3,2h3.4l.5,2.6 1.7.7 2.2-1.5 2.4,2.4-1.5,2.2 .7,1.7 2.6,.5v3.4l-2.6,.5-.7,1.7 1.5,2.2-2.4,2.4-2.2-1.5-1.7,.7-.5,2.6h-3.4l-.5-2.6-1.7-.7-2.2,1.5-2.4-2.4 1.5-2.2-.7-1.7-2.6-.5v-3.4l2.6-.5 .7-1.7-1.5-2.2 2.4-2.4 2.2,1.5 1.7-.7z M12,8.5a3.5,3.5 0 1,0 .01,0z"/>
                             </Button>
-                            <Button x:Name="HideButton" Grid.Column="4" Classes="flat" Width="26" Height="24" Content="✕"
+                            <Button x:Name="HideButton" Grid.Column="5" Classes="flat" Width="26" Height="24" Content="✕"
                                     ToolTip.Tip="{Binding HideText}" Click="Hide_Click"/>
                         </Grid>
                         <TextBlock Classes="muted small" Text="{Binding SubnetText}" TextTrimming="CharacterEllipsis"
                                    ToolTip.Tip="{Binding SubnetText}" IsVisible="{Binding SubnetText.Length}"/>
+                        <TextBox x:Name="SearchBox" Text="{Binding SearchText, Mode=TwoWay}" IsVisible="{Binding IsSearching}" MaxLength="100"
+                                 PlaceholderText="{Binding SearchHint}" Margin="0,4,6,2" KeyDown="SearchBox_KeyDown" PropertyChanged="AliasBox_PropertyChanged"/>
                         <TextBlock x:Name="StatusLine" Classes="small" Text="{Binding StatusText}" IsVisible="{Binding HasStatus}"
                                    Foreground="{StaticResource WarnBrush}" TextWrapping="Wrap" Margin="0,2,6,0"/>
                     </StackPanel>

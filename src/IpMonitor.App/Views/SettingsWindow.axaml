@@ -9,12 +9,32 @@
     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="16">
             <CheckBox x:Name="AlwaysOnTopBox" Click="AlwaysOnTop_Click"/>
-            <CheckBox x:Name="ServicesBox" Click="Services_Click"/>
-            <CheckBox x:Name="SoundBox" Click="Sound_Click"/>
             <CheckBox x:Name="AutoStartBox" Click="AutoStart_Click"/>
             <TextBlock Classes="error" Text="{Binding AutoStartError}" IsVisible="{Binding AutoStartError.Length}"/>
 
-            <TextBlock x:Name="HighlightLabel" Margin="0,8,0,4"/>
+            <TextBlock x:Name="NoticesLabel" Classes="section"/>
+            <CheckBox x:Name="SoundBox" Click="Sound_Click"/>
+            <CheckBox x:Name="ConflictBox" Click="Conflict_Click"/>
+            <CheckBox x:Name="NewDeviceBox" Click="NewDevice_Click"/>
+            <StackPanel IsVisible="{Binding #NewDeviceBox.IsChecked}" Margin="0,4,0,0">
+                <TextBlock x:Name="FilterLabel" Margin="0,0,0,4"/>
+                <TextBox x:Name="FilterBox" MaxLength="300"/>
+                <TextBlock x:Name="FilterHint" Classes="muted small" Margin="0,4,0,0" TextWrapping="Wrap"/>
+            </StackPanel>
+
+            <TextBlock x:Name="ServicesLabel" Classes="section"/>
+            <CheckBox x:Name="ServicesBox" Click="Services_Click"/>
+            <TextBlock x:Name="PortsLabel" Margin="0,4,0,4"/>
+            <TextBox x:Name="PortsBox" MaxLength="300"/>
+            <TextBlock x:Name="PortsHint" Classes="muted small" Margin="0,4,0,0" TextWrapping="Wrap"/>
+            <TextBlock Classes="error" Text="{Binding PortsError}" IsVisible="{Binding PortsError.Length}"/>
+            <TextBlock x:Name="SshLabel" Margin="0,10,0,4"/>
+            <TextBox x:Name="SshBox" MaxLength="300"/>
+            <TextBlock x:Name="SshHint" Classes="muted small" Margin="0,4,0,0" TextWrapping="Wrap"/>
+            <TextBlock x:Name="TelnetLabel" Margin="0,10,0,4"/>
+            <TextBox x:Name="TelnetBox" MaxLength="300"/>
+
+            <TextBlock x:Name="HighlightLabel" Margin="0,16,0,4"/>
             <TextBox x:Name="HighlightBox" Width="90" HorizontalAlignment="Left" MaxLength="4"/>
 
             <TextBlock x:Name="LanguageLabel" Margin="0,10,0,4"/>
@@ -78,6 +98,13 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,6,0,0">
+                <Button x:Name="ExportButton" Classes="outline" Padding="10,3" Click="Export_Click"/>
+                <Button x:Name="ImportButton" Classes="outline" Padding="10,3" Click="Import_Click"/>
+            </StackPanel>
+            <TextBlock x:Name="AliasMessageText" Text="{Binding AliasMessage}" IsVisible="{Binding AliasMessage.Length}"
+                       TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{StaticResource WarnBrush}"/>
 
             <TextBlock x:Name="AboutLabel" Classes="section"/>
             <TextBlock x:Name="VersionText"/>

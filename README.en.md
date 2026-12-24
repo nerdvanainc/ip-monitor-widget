@@ -16,9 +16,13 @@ When you develop boards that join the network over DHCP, you keep opening the ro
 - **Aliases.** Name any device. The alias is stored against the MAC address, so it stays with the device when DHCP hands out a different IP.
 - **PING test.** Each device gets its own window, sending once per second and showing response time, loss, and min/avg/max. You can test several devices at once.
 - **Connection notifications** per device. When a chosen device connects or disconnects, a notice at the bottom right of the screen shows its IP address, hostname, MAC address and vendor, with a sound. Off by default; the sound can be turned off in the settings.
+- **New device notifications**, when turned on, tell you about devices the widget has never seen. Filter them by vendor name or the start of the MAC address. Click the notice to copy the IP. Off by default.
+- **IP conflicts.** If two devices answer on the same IP, both cards are marked and you get a notice.
+- **Connection history** for each device, so you can see how often a board under test dropped out overnight.
 - **Hostnames** are shown for devices that provide one.
-- **SSH, Telnet and HTTP** labels appear when those ports are open. Click HTTP to open the device in your browser.
+- **SSH, Telnet and HTTP** labels appear when those ports are open. Click SSH or Telnet to connect in a terminal, or HTTP to open the device in your browser. You can add up to 8 more ports, such as Modbus (502) or MQTT (1883).
 - **Vendor names** looked up from the MAC address. The list is built in, and you can update it from IEEE in the settings.
+- **Search** by alias, IP, MAC, hostname, vendor or service. Aliases can be exported to and imported from CSV.
 - Devices that stop responding move to a collapsed "Not connected" group.
 - No administrator rights needed. The interface is available in English and Korean.
 
@@ -48,9 +52,12 @@ Get the file for your OS from the [Releases page](https://github.com/nerdvanainc
 | Name a device | Click "add alias", type, then press Enter to save or Esc to cancel |
 | Ping | Click PING on the card |
 | Turn connection notifications on or off | Right-click the card. A bell marks devices with notifications on |
+| Connect with SSH or Telnet | Click SSH or TELNET on the card. For SSH, the user name is asked once and remembered per device |
+| See the connection history | Right-click the card |
+| Find a device | Click the magnifier or press `Ctrl+F`; Esc closes the search |
 | Copy the MAC or hostname, open in a browser, check name and services again, forget a device | Right-click the card |
 | Hide and reopen the window | Hide it with ✕ and reopen it from the tray icon. On Windows, `Ctrl+Alt+Shift+I` also works |
-| Set the scan range, adapters, thread count, port checks, vendor list | Open the settings (⚙) |
+| Set the scan range, adapters, thread count, ports to check, connection commands, new device notifications, vendor list, alias export and import | Open the settings (⚙) |
 
 Run with `--demo` to try the interface with made-up devices and no network access.
 
@@ -69,6 +76,10 @@ Connected devices are also checked every 2 seconds. On Windows, a device that st
 - **Hostnames** appear only if the device answers over mDNS or NetBIOS, or the router's DNS knows the name. By default, ESP-IDF's mDNS doesn't answer lookups by address; enable `CONFIG_MDNS_RESPOND_REVERSE_QUERIES` in the firmware.
 - **SSH, Telnet and HTTP labels** mean the default port (22, 23 or 80) accepts connections. The widget doesn't check whether you can log in, and can't find services on other ports. It checks four times in the first 3 minutes or so after a device connects, then every 30 minutes, so recent changes may show up late.
 - **Disconnect notices** take about 10 seconds on Windows. If every other device on the same adapter is silent too, the problem may be your PC, so the widget waits about 20 to 30 seconds. A board that reboots faster than that and keeps its IP is not reported. Devices that sleep, such as phones, may cause frequent notices.
+- **SSH and Telnet** open programs already on your computer. Windows uses its built-in OpenSSH; Telnet needs the Telnet Client Windows feature or PuTTY. To use another program, enter a command such as `putty -ssh {user}@{ip}` in the settings. Passwords are never asked for or stored. If another board gets the same IP, SSH may refuse to connect because the host key changed.
+- **IP conflicts** are found when answers from both devices arrive in turn. If only one device's answers ever arrive, the conflict can't be seen. Servers that combine two network cards may look like a conflict.
+- **Connection history** is recorded only while the widget is running and is kept for 90 days. A reboot that finishes before the disconnect is detected is not recorded.
+- **New device notifications** report every device at once when you move to another network, because none of them has been seen before.
 - **Devices that block ping** can be in the list and still show 100% loss.
 - **Subnets larger than /22**: only the /24 containing your own address is scanned. To look elsewhere, enter a scan range in the settings.
 - **Scan range**: use `192.0.2.10-50`, `192.0.2.10-192.0.2.50`, `192.0.2.128/25` or `192.0.2.7`, and separate several with commas, up to 4096 addresses in total. Devices outside the range are hidden from the list and return when you clear it. ARP does not cross routers, so a range only works inside subnets your PC is directly connected to.
@@ -77,7 +88,7 @@ Connected devices are also checked every 2 seconds. On Windows, a device that st
 
 ## Privacy and network use
 
-The device list, aliases and settings stay on your computer. There is no telemetry and no automatic update check. The internet is used only when you click [Update] for the vendor list in the settings; that downloads the full list from IEEE and never sends your devices' MAC or IP addresses. See [NOTICE.en.md](NOTICE.en.md) for where files are stored.
+The device list, aliases, connection history and settings stay on your computer. There is no telemetry and no automatic update check. The internet is used only when you click [Update] for the vendor list in the settings; that downloads the full list from IEEE and never sends your devices' MAC or IP addresses. See [NOTICE.en.md](NOTICE.en.md) for where files are stored.
 
 ## Build from source
 

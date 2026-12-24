@@ -127,6 +127,10 @@
         <Setter Property="Fill" Value="Transparent"/>
         <Setter Property="Stroke" Value="#8A93A0"/>
     </Style>
+    <Style Selector="Border.card.offline Ellipse.dot.warning">
+        <Setter Property="Fill" Value="{StaticResource WarnBrush}"/>
+        <Setter Property="Stroke" Value="{StaticResource WarnBrush}"/>
+    </Style>
     <Style Selector="Button.ip">
         <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
         <Setter Property="FontWeight" Value="Bold"/>

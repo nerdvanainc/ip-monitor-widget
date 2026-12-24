@@ -30,8 +30,22 @@ internal static class Screenshots
             Save(notice, Path.Combine(folder, $"notice-{suffix}.png"));
             notice.CloseForExit();
 
+            if (shell.Widget.DataContext is ViewModels.WidgetViewModel { Connected.Count: > 0 } model)
+            {
+                var history = shell.OpenHistory(model.Connected[0].Mac);
+                await Settle();
+                Save(history, Path.Combine(folder, $"history-{suffix}.png"));
+                history.Close();
+                model.SearchText = "";
+                model.IsSearching = true;
+                model.SearchText = "esp";
+                await Settle();
+                Save(shell.Widget, Path.Combine(folder, $"search-{suffix}.png"));
+                model.IsSearching = false;
+            }
+
             var settings = shell.CreateScreenshotSettings();
-            settings.Height = 1180; // 스크롤 없이 전부 담는다
+            settings.Height = 1720; // 스크롤 없이 전부 담는다
             settings.Show();
             await Settle();
             Save(settings, Path.Combine(folder, $"settings-{suffix}.png"));

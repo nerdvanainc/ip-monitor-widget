@@ -33,6 +33,7 @@ public partial class WidgetWindow : Window
             ? clipboard.SetTextAsync(text)
             : Task.FromException(new InvalidOperationException("No clipboard"));
         vm.OpenUri = uri => Launcher.LaunchUriAsync(uri);
+        vm.AskSshUser = (name, current) => ThemedDialog.AskSshUserAsync(this, name, current, vm.Language);
         ApplyBounds();
 
         // 창을 옮기거나 키울 때마다 저장하지 않고 잠시 모았다가 저장한다
@@ -162,6 +163,47 @@ public partial class WidgetWindow : Window
         if (Row(sender) is not { } row) return;
         // 메뉴가 닫히며 포커스를 되돌리면 편집이 바로 끝나므로 그 뒤에 시작한다
         Dispatcher.UIThread.Post(() => _vm.BeginEdit(row), DispatcherPriority.Background);
+    }
+
+    private async void Ssh_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Row(sender) is { } row) await _vm.OpenSshAsync(row);
+    }
+
+    private async void SshUser_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Row(sender) is { } row) await _vm.ChangeSshUserAsync(row);
+    }
+
+    private void Telnet_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Row(sender) is { } row) _vm.OpenTelnet(row);
+    }
+
+    private void History_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Row(sender) is { } row) _vm.RequestHistory(row);
+    }
+
+    private void Search_Click(object? sender, RoutedEventArgs e) => _vm.IsSearching = !_vm.IsSearching;
+
+    private void SearchBox_KeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape) return;
+        _vm.IsSearching = false;
+        e.Handled = true;
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        // macOS에서는 Cmd+F다
+        if (e.Key == Key.F && e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta)
+        {
+            if (_vm.IsSearching) SearchBox.Focus();
+            _vm.IsSearching = true;
+            e.Handled = true;
+        }
+        base.OnKeyDown(e);
     }
 
     private void Recheck_Click(object? sender, RoutedEventArgs e)

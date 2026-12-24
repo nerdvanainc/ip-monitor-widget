@@ -9,6 +9,8 @@ public sealed record ConnectionChange(DeviceView Device, bool Connected)
     public bool Moved { get; init; }
     /// <summary>최초 실행 때 원래 접속해 있던 장치다.</summary>
     public bool AtStartup { get; init; }
+    /// <summary>기록에 없던 장치가 처음 접속했다.</summary>
+    public bool First { get; init; }
 }
 
 /// <summary>
@@ -30,7 +32,7 @@ public sealed class ConnectionWatcher
             if (d.IsRestored) continue;
             if (!last.TryGetValue(d.Mac, out var before))
             {
-                if (d.IsOnline) changes.Add(new ConnectionChange(d, true) { AtStartup = d.IsBaseline });
+                if (d.IsOnline) changes.Add(new ConnectionChange(d, true) { AtStartup = d.IsBaseline, First = !d.IsBaseline });
                 continue;
             }
             var moved = d.IsOnline && d.Addresses.Count > 0 && !before.Addresses.Contains(d.Addresses[0]);

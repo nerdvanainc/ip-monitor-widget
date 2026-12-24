@@ -37,7 +37,7 @@ public sealed class NoticeWindow : Window
     }
 
     /// <summary>알림을 눌렀을 때.</summary>
-    public event Action? Clicked;
+    public event Action<DeviceNotice>? Clicked;
 
     internal int Count => _items.Children.Count;
 
@@ -58,6 +58,7 @@ public sealed class NoticeWindow : Window
     {
         var dot = new Ellipse { Width = 8, Height = 8, StrokeThickness = 1.5, Margin = new Thickness(0, 7, 8, 0), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top };
         dot.Classes.Add("dot");
+        if (notice.Warning) dot.Classes.Add("warning");
         var text = new TextBlock { Text = notice.Text, TextTrimming = TextTrimming.CharacterEllipsis };
         text.Classes.Add("small");
         var detail = new TextBlock
@@ -82,7 +83,7 @@ public sealed class NoticeWindow : Window
         {
             var open = e.GetCurrentPoint(this).Properties.IsLeftButtonPressed;
             Remove(card);
-            if (open) Clicked?.Invoke();
+            if (open) Clicked?.Invoke(notice);
         };
         return card;
     }

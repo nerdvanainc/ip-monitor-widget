@@ -3,6 +3,7 @@ using System.Net;
 using IpMonitor.App.Services;
 using IpMonitor.App.ViewModels;
 using IpMonitor.Core;
+using IpMonitor.Core.History;
 using IpMonitor.Core.Scanning;
 using IpMonitor.Core.Storage;
 using IpMonitor.Core.Tracking;
@@ -86,14 +87,16 @@ internal sealed class Harness
     public readonly WidgetViewModel Vm;
     public readonly List<AppData> Saved = new();
     public bool SaveFails;
+    public readonly HistoryStore History;
 
     public Harness(AppData? data = null, bool firstRun = false, string language = "en",
         IHostNameResolver? hostNames = null, IServiceProber? services = null)
     {
+        History = new HistoryStore(null, Time);
         Data = data ?? new AppData();
         Data.Settings.Language = language;
         Vm = new WidgetViewModel(Data, firstRun, Feed, d => { Saved.Add(d); return !SaveFails; },
-            VendorDatabase.LoadEmbedded(), Time, a => a(), CultureInfo.InvariantCulture, hostNames: hostNames, services: services);
+            VendorDatabase.LoadEmbedded(), Time, a => a(), CultureInfo.InvariantCulture, hostNames: hostNames, services: services, history: History);
     }
 
     public DateTimeOffset Now => Time.GetUtcNow();
@@ -118,4 +121,12 @@ internal sealed class Harness
     {
         Mac = mac.ToString(), Addresses = [ip], FirstSeen = seen, LastSeen = seen, ConnectedAt = seen,
     };
+}
+
+internal sealed class FakeTerminal : IpMonitor.Platform.ITerminalLauncher
+{
+    public readonly List<string> Opened = new();
+    public bool Fail;
+    public bool OpenSsh(IPAddress address, string? user, string command) { Opened.Add($"ssh {user}@{address} {command}"); return !Fail; }
+    public bool OpenTelnet(IPAddress address, string command) { Opened.Add($"telnet {address} {command}"); return !Fail; }
 }

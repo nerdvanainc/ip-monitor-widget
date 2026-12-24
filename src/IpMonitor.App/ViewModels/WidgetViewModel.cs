@@ -2,8 +2,11 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
+using IpMonitor.Core.History;
+using IpMonitor.Platform;
 using IpMonitor.App.Services;
 using IpMonitor.Core;
+using IpMonitor.Core.Launching;
 using IpMonitor.Core.Listing;
 using IpMonitor.Core.Probing;
 using IpMonitor.Core.Scanning;
@@ -15,7 +18,12 @@ using IpMonitor.Core.Vendors;
 namespace IpMonitor.App.ViewModels;
 
 /// <summary>화면에 띄울 접속 또는 끊김 알림. 문구는 이미 화면 언어로 되어 있다.</summary>
-public sealed record DeviceNotice(MacAddress Mac, bool Connected, string Name, string Text, string Detail);
+public sealed record DeviceNotice(MacAddress Mac, bool Connected, string Name, string Text, string Detail)
+{
+    /// <summary>누르면 복사할 IP. 복사할 것이 없으면 비어 있다.</summary>
+    public string CopyIp { get; init; } = "";
+    public bool Warning { get; init; }
+}
 
 /// <summary>
 /// 위젯 화면의 상태. 스캐너 사건은 작업 스레드에서 받아 추적기에 넣고, 화면은 잠깐 모았다가 화면 스레드에서 고친다.
@@ -37,6 +45,12 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
     private readonly CultureInfo _culture;
     private readonly Dictionary<MacAddress, RowViewModel> _rows = new();
     private readonly ConnectionWatcher _watcher = new();
+    private readonly HistoryStore? _history;
+    private HashSet<string> _conflicts = new(); // 이미 알린 충돌
+    private volatile IReadOnlyList<PortEntry> _extraPorts = []; // 확인 작업도 읽는다
+    private string _searchText = "";
+    private bool _isSearching;
+    private int _onlineTotal;
     private readonly RebuildGate _gate = new();
     private readonly EditTracker<RowViewModel> _edit = new();
     private readonly ITimer _refreshTimer, _minuteTimer, _copiedTimer, _noticeTimer;
@@ -65,8 +79,10 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
     public WidgetViewModel(AppData data, bool firstRun, IScanFeed feed, Func<AppData, bool>? save,
         VendorDatabase vendors, TimeProvider time, Action<Action> post, CultureInfo culture,
         bool dataRecovered = false, bool loadFailed = false,
-        IHostNameResolver? hostNames = null, IServiceProber? services = null)
+        IHostNameResolver? hostNames = null, IServiceProber? services = null, HistoryStore? history = null)
     {
+        _history = history;
+        if (PortList.TryParse(data.Settings.ExtraPorts, out var ports)) _extraPorts = ports;
         Data = data;
         // 오래된 기록을 지운 뒤에 추적기를 만들어야 지운 것이 되살아나지 않는다
         Data.Prune(time.GetLocalNow());
@@ -87,7 +103,7 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
             _saver = new DeviceSaver(CreateSnapshot, save, OnSaved, time, post);
 
         if (hostNames is not null) _names = new HostNameLookup(hostNames, OnHostNameFound);
-        if (services is not null) _services = new ServiceLookup(services, () => [], OnServicesFound);
+        if (services is not null) _services = new ServiceLookup(services, () => _extraPorts.Select(p => p.Port).ToArray(), OnServicesFound);
         _checkServices = Data.Settings.CheckServices;
 
         _refreshTimer = Timer(() => { Interlocked.Exchange(ref _refreshPending, 0); Rebuild(); });
@@ -115,14 +131,42 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
     public Func<string, Task>? SetClipboard { get; set; }
     public Func<Uri, Task<bool>>? OpenUri { get; set; }
 
+    /// <summary>SSH 사용자 이름을 묻는다. 인자는 장치 이름과 지금 값이고, 취소하면 null이다.</summary>
+    public Func<string, string, Task<string?>>? AskSshUser { get; set; }
+    public ITerminalLauncher? Terminal { get; set; }
+
     public event Action<MacAddress>? PingRequested;
+    public event Action<MacAddress>? HistoryRequested;
+    /// <summary>접속 이력에 줄이 늘었다.</summary>
+    public event Action? HistoryChanged;
     public event Action<DeviceNotice>? DeviceNotified;
 
     public string Title => Strings.Get("app.name", _language);
     public string SettingsText => Strings.Get("widget.settings", _language);
     public string HideText => Strings.Get("widget.hide", _language);
     public string ResizeText => Strings.Get("widget.resize", _language);
-    public string EmptyText => Strings.Get("widget.empty", _language);
+    public string EmptyText => Strings.Get(_isSearching && _onlineTotal > 0 ? "widget.search_empty" : "widget.empty", _language);
+    public string SearchTip => Strings.Get("widget.search", _language);
+    public string SearchHint => Strings.Get("widget.search_hint", _language);
+
+    /// <summary>검색 줄이 열려 있는지. 닫으면 검색어도 지운다.</summary>
+    public bool IsSearching
+    {
+        get => _isSearching;
+        set
+        {
+            if (!Set(ref _isSearching, value)) return;
+            SearchText = "";
+            Raise(nameof(ShowDisconnectedList));
+            Raise(nameof(EmptyText));
+        }
+    }
+
+    public string SearchText
+    {
+        get => _searchText;
+        set { if (Set(ref _searchText, value ?? "")) Rebuild(); }
+    }
     public string OnlineText { get => _onlineText; private set => Set(ref _onlineText, value); }
     public string SubnetText { get => _subnetText; private set => Set(ref _subnetText, value); }
     public string StatusText
@@ -139,7 +183,7 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
         get => _hasDisconnected;
         private set { if (Set(ref _hasDisconnected, value)) Raise(nameof(ShowDisconnectedList)); }
     }
-    public bool ShowDisconnectedList => HasDisconnected && DisconnectedExpanded;
+    public bool ShowDisconnectedList => HasDisconnected && (DisconnectedExpanded || _isSearching);
     public string Arrow => DisconnectedExpanded ? "▾" : "▸";
 
     public bool DisconnectedExpanded
@@ -266,6 +310,7 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
         UpdateStatus();
         var devices = _tracker.Snapshot();
         NotifyChanges(devices); // 별명을 편집하는 중에도 알린다
+        NotifyConflicts(devices);
         if (!_gate.TryEnter()) return;
 
         var now = _time.GetLocalNow();
@@ -273,6 +318,7 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
         var connected = new List<RowViewModel>();
         var disconnected = new List<RowViewModel>();
         var alive = new HashSet<MacAddress>();
+        var online = 0;
         foreach (var view in devices)
         {
             // 범위 밖은 더 확인하지 않아 상태가 낡으므로 보이지 않게 한다. 기록은 남아 범위를 풀면 돌아온다
@@ -280,29 +326,65 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
             alive.Add(view.Mac);
             if (!_rows.TryGetValue(view.Mac, out var row)) _rows[view.Mac] = row = new RowViewModel(view.Mac);
             Fill(row, view, now, window);
+            if (view.IsOnline) online++;
+            if (!DeviceSearch.Matches(_searchText, view, StoredAlias(view.Mac), VendorOf(view.Mac),
+                    DeviceSearch.ServiceNames(row.OpenPorts, _extraPorts))) continue;
             (view.IsOnline ? connected : disconnected).Add(row);
         }
         foreach (var gone in _rows.Keys.Where(k => !alive.Contains(k)).ToList()) _rows.Remove(gone);
 
         Sync(Connected, connected);
         Sync(Disconnected, disconnected);
+        _onlineTotal = online;
         UpdateCounts();
     }
 
     private void NotifyChanges(IReadOnlyList<DeviceView> devices)
     {
-        foreach (var (device, connected) in _watcher.Update(devices))
+        foreach (var change in _watcher.Update(devices))
         {
+            var (device, connected) = change;
+            if (_history is not null && HistoryEntry.FromChange(change, _time.GetLocalNow()) is { } entry)
+            {
+                _history.Append(entry);
+                HistoryChanged?.Invoke();
+            }
             var mac = device.Mac.ToString();
-            if (!Data.Notify.Contains(mac)) continue;
+            var isNew = change.First && Data.Settings.NotifyNew
+                && NewDeviceFilter.Matches(Data.Settings.NotifyNewFilter, device.Mac, FilterVendor(device.Mac));
+            if (!isNew && !Data.Notify.Contains(mac)) continue;
             var name = StoredAlias(device.Mac) is { Length: > 0 } alias ? alias : device.HostName ?? mac;
             // 제목에 이미 쓴 것은 되풀이하지 않는다
             var ids = string.Join(" · ", new[] { mac == name ? null : mac, VendorOf(device.Mac) }.Where(p => !string.IsNullOrWhiteSpace(p)));
             var detail = string.Join("\n", new[] { device.HostName == name ? null : device.HostName, ids }.Where(p => !string.IsNullOrEmpty(p)));
-            var text = Strings.Get(connected ? "notice.connected" : "notice.disconnected", _language);
-            if (device.Addresses.Count > 0) text += " · " + device.Addresses[0];
-            DeviceNotified?.Invoke(new DeviceNotice(device.Mac, connected, name, text, detail));
+            var text = Strings.Get(isNew ? "notice.new" : connected ? "notice.connected" : "notice.disconnected", _language);
+            var ip = device.Addresses.Count > 0 ? device.Addresses[0].ToString() : "";
+            if (ip.Length > 0) text += " · " + ip;
+            DeviceNotified?.Invoke(new DeviceNotice(device.Mac, connected, name, text, detail) { CopyIp = connected ? ip : "" });
         }
+    }
+
+    // 화면 언어와 상관없이 같은 거르기가 통하게 한다
+    private string? FilterVendor(MacAddress mac)
+        => mac.IsLocallyAdministered ? Strings.Get("widget.random_mac", "ko") + " " + Strings.Get("widget.random_mac", "en") : _vendors.Find(mac);
+
+    // 충돌이 이어지는 동안에는 되풀이해 알리지 않는다
+    private void NotifyConflicts(IReadOnlyList<DeviceView> devices)
+    {
+        var now = new HashSet<string>();
+        foreach (var d in devices.Where(d => d.ConflictsWith.Count > 0))
+        {
+            var parties = devices.Where(o => o.Mac == d.Mac || d.ConflictsWith.Contains(o.Mac)).OrderBy(o => o.Mac.Value).ToList();
+            foreach (var ip in d.Addresses.Where(a => parties.Count(p => p.Addresses.Contains(a)) > 1))
+            {
+                // 셋째 장치가 끼어들어도 같은 충돌이다
+                if (!now.Add(ip.ToString()) || _conflicts.Contains(ip.ToString()) || !Data.Settings.NotifyConflict) continue;
+                DeviceNotified?.Invoke(new DeviceNotice(d.Mac, false, Strings.Get("widget.conflict", _language) + " · " + ip,
+                    string.Join(" / ", parties.Select(p => NameOf(p.Mac))), string.Join("\n", parties.Select(p =>
+                        string.Join(" · ", new[] { p.Mac.ToString(), VendorOf(p.Mac) }.Where(x => !string.IsNullOrWhiteSpace(x)))))) { Warning = true });
+            }
+        }
+        _conflicts = now;
     }
 
     /// <summary>이 장치의 접속/끊김 알림을 켜거나 끈다.</summary>
@@ -327,6 +409,10 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
         row.HostName = view.HostName ?? "";
         row.IsNotifying = Data.Notify.Contains(row.MacText);
         row.OpenPorts = view.IsOnline && _checkServices ? view.OpenPorts : [];
+        row.ExtraPorts = _extraPorts.Where(p => row.OpenPorts.Contains(p.Port))
+            .Select(p => new PortMark(p.Label, string.Format(CultureInfo.InvariantCulture, Strings.Get("widget.port_tip", _language), p.Port))).ToArray();
+        row.ConflictTip = view.ConflictsWith.Count == 0 ? "" : Strings.Get("widget.conflict_tip", _language) + "\n"
+            + string.Join("\n", view.ConflictsWith.Select(m => StoredAlias(m) is { Length: > 0 } a ? $"{a} ({m})" : m.ToString()));
         row.IsOnline = view.IsOnline;
         row.IsHighlighted = view.IsOnline && !view.IsBaseline && now - view.ConnectedAt < window;
         if (!row.IsEditing) row.Alias = StoredAlias(view.Mac);
@@ -352,11 +438,13 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
 
     private void UpdateCounts()
     {
-        OnlineText = string.Format(CultureInfo.InvariantCulture, Strings.Get("widget.online", _language), Connected.Count);
+        OnlineText = string.Format(CultureInfo.InvariantCulture, Strings.Get("widget.online", _language),
+            _searchText.Length > 0 ? $"{Connected.Count}/{_onlineTotal}" : _onlineTotal);
         DisconnectedText = string.Format(CultureInfo.InvariantCulture, Strings.Get("widget.disconnected", _language), Disconnected.Count);
         HasDisconnected = Disconnected.Count > 0;
         Raise(nameof(HasConnected));
         Raise(nameof(IsEmpty));
+        Raise(nameof(EmptyText));
     }
 
     private void UpdateStatus()
@@ -498,6 +586,49 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
         UpdateStatus();
     }
 
+    /// <summary>알림을 눌렀을 때 그 장치의 IP를 복사한다.</summary>
+    public async Task CopyNoticeAsync(DeviceNotice notice)
+    {
+        if (notice.CopyIp.Length == 0) return;
+        if (_rows.TryGetValue(notice.Mac, out var row)) await CopyAsync(row, notice.CopyIp);
+        else if (SetClipboard is not null)
+        {
+            try { await SetClipboard(notice.CopyIp); }
+            catch (Exception) { Notice("widget.status.copy_failed"); }
+        }
+    }
+
+    /// <summary>처음에는 사용자 이름을 묻고, 정한 이름은 장치별로 기억한다.</summary>
+    public async Task OpenSshAsync(RowViewModel row)
+    {
+        if (!row.HasIp || Terminal is null) return;
+        if (!Data.SshUsers.ContainsKey(row.MacText) && !await ChangeSshUserAsync(row)) return;
+        // 묻는 사이에 IP가 바뀌었을 수 있다
+        if (AddressOf(row.Mac) is not { } ip) return;
+        if (!Terminal.OpenSsh(ip, Data.SshUsers.GetValueOrDefault(row.MacText), Data.Settings.SshCommand)) Notice("widget.status.terminal_failed");
+    }
+
+    public void OpenTelnet(RowViewModel row)
+    {
+        if (Terminal is null || AddressOf(row.Mac) is not { } ip) return;
+        if (!Terminal.OpenTelnet(ip, Data.Settings.TelnetCommand)) Notice("widget.status.terminal_failed");
+    }
+
+    /// <summary>취소하면 false.</summary>
+    public async Task<bool> ChangeSshUserAsync(RowViewModel row)
+    {
+        if (AskSshUser is null) return false;
+        var user = await AskSshUser(NameOf(row.Mac), Data.SshUsers.GetValueOrDefault(row.MacText, ""));
+        if (user is null || (user.Length > 0 && !TerminalCommand.IsValidUserName(user))) return false;
+        Data.SshUsers[row.MacText] = user;
+        Persist();
+        return true;
+    }
+
+    public void RequestHistory(RowViewModel row) => HistoryRequested?.Invoke(row.Mac);
+
+    public HistorySummary HistoryOf(MacAddress mac) => HistorySummary.Of(_history?.For(mac) ?? [], _time.GetLocalNow());
+
     public void RequestPing(RowViewModel row)
     {
         if (row.HasIp) PingRequested?.Invoke(row.Mac);
@@ -536,6 +667,8 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
         Raise(nameof(HideText));
         Raise(nameof(ResizeText));
         Raise(nameof(EmptyText));
+        Raise(nameof(SearchTip));
+        Raise(nameof(SearchHint));
         Rebuild();
         UpdateCounts();
         Raise(nameof(Language));
@@ -562,6 +695,53 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
         if (Data.Settings.NotifySound == value) return;
         Data.Settings.NotifySound = value;
         Persist();
+    }
+
+    public void SetNotifyNew(bool value)
+    {
+        if (Data.Settings.NotifyNew == value) return;
+        Data.Settings.NotifyNew = value;
+        Persist();
+    }
+
+    public void SetNotifyConflict(bool value)
+    {
+        if (Data.Settings.NotifyConflict == value) return;
+        Data.Settings.NotifyConflict = value;
+        Persist();
+    }
+
+    public void SetTexts(string notifyFilter, string sshCommand, string telnetCommand)
+    {
+        var s = Data.Settings;
+        if ((s.NotifyNewFilter, s.SshCommand, s.TelnetCommand) == (notifyFilter, sshCommand, telnetCommand)) return;
+        (s.NotifyNewFilter, s.SshCommand, s.TelnetCommand) = (notifyFilter, sshCommand, telnetCommand);
+        Persist();
+    }
+
+    /// <summary>추가로 확인할 포트를 바꾼다. 형식이 틀리면 그대로 두고 false.</summary>
+    public bool SetExtraPorts(string text)
+    {
+        if (!PortList.TryParse(text, out var ports)) return false;
+        if (Data.Settings.ExtraPorts == text) return true;
+        Data.Settings.ExtraPorts = text;
+        _extraPorts = ports;
+        _services?.Recheck();
+        Persist();
+        Rebuild();
+        return true;
+    }
+
+    /// <summary>가져온 별명을 합친다.</summary>
+    public AliasMergeResult ImportAliases(IReadOnlyList<AliasEntry> entries, bool overwrite)
+    {
+        CommitPendingEdit();
+        var result = AliasCsv.Merge(Data.Aliases, Data.SshUsers, entries, overwrite);
+        (Data.Aliases, Data.SshUsers) = (result.Aliases, result.SshUsers);
+        Persist();
+        Raise(nameof(Data));
+        Rebuild();
+        return result;
     }
 
     public void SetAlwaysOnTop(bool value)

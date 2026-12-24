@@ -1,7 +1,9 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
+using System.Text;
 using IpMonitor.Core;
+using IpMonitor.Core.Storage;
 using IpMonitor.Core.Text;
 using IpMonitor.Core.Vendors;
 using IpMonitor.Platform;
@@ -47,6 +49,8 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? _cancel;
     private string? _rangeErrorKey;
     private string _rangeText, _highlightText, _threadsText, _hotkeyText;
+    private string _portsText, _aliasMessage = "";
+    private string? _portsErrorKey;
     private string? _hotkeyErrorKey, _autoStartErrorKey, _vendorMessageKey;
     private bool _autoStartEnabled, _isUpdating;
     private double _vendorProgress;
@@ -64,6 +68,7 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
         _highlightText = Number(vm.Data.Settings.HighlightMinutes);
         _threadsText = Number(vm.Data.Settings.ScanThreads);
         _rangeText = vm.Data.Settings.ScanRange;
+        _portsText = vm.Data.Settings.ExtraPorts;
         _hotkeyText = vm.Data.Settings.Hotkey;
         if (vm.HotkeyFailed && registerHotkey is not null) _hotkeyErrorKey = "settings.hotkey_conflict";
         ReloadAutoStart();
@@ -83,6 +88,9 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
     public string HighlightText => _highlightText;
     public string ThreadsText => _threadsText;
     public string RangeText => _rangeText;
+    public string PortsText => _portsText;
+    public string PortsError => Optional(_portsErrorKey);
+    public string AliasMessage => _aliasMessage;
     public string RangeError => Optional(_rangeErrorKey);
     public string HotkeyText => _hotkeyText;
     public bool HotkeyAvailable => _registerHotkey is not null;
@@ -137,6 +145,54 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
         else CheckRange();
         Raise(nameof(RangeText));
         Raise(nameof(RangeError));
+    }
+
+    /// <summary>형식이 틀리면 적용하지 않고, 고칠 수 있게 입력은 그대로 둔다.</summary>
+    public void CommitPorts(string? text)
+    {
+        _portsText = (text ?? "").Trim();
+        _portsErrorKey = _vm.SetExtraPorts(_portsText) ? null : "settings.ports_invalid";
+        Raise(nameof(PortsText));
+        Raise(nameof(PortsError));
+    }
+
+    // ---- 별명 파일 ----
+
+    public byte[] ExportAliases() => AliasCsv.Export(_vm.Data.Aliases, _vm.Data.SshUsers);
+
+    public void ReportExport(bool ok) => SetAliasMessage(T(ok ? "settings.export_done" : "settings.export_failed"));
+
+    /// <param name="data">읽지 못했으면 null.</param>
+    /// <param name="replace">다른 값이 있는 장치 수를 받아 바꿀지 묻는다. 취소하면 null.</param>
+    public async Task ImportAliasesAsync(byte[]? data, Func<int, Task<bool?>> replace)
+    {
+        if (data is null || AliasCsv.Parse(data, KoreanExcel()) is not { } file)
+        {
+            SetAliasMessage(T("settings.import_invalid"));
+            return;
+        }
+        var conflicts = AliasCsv.Merge(_vm.Data.Aliases, _vm.Data.SshUsers, file.Entries, false).Conflicts;
+        var overwrite = false;
+        if (conflicts > 0)
+        {
+            if (await replace(conflicts) is not { } answer) return;
+            overwrite = answer;
+        }
+        var result = _vm.ImportAliases(file.Entries, overwrite);
+        SetAliasMessage(string.Format(CultureInfo.InvariantCulture, T("settings.import_done"), result.Added, result.Changed, file.Skipped));
+    }
+
+    // 한국어 엑셀의 "CSV(쉼표로 분리)"는 UTF-8이 아니라 cp949로 저장한다
+    private static Encoding KoreanExcel()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        return Encoding.GetEncoding(949);
+    }
+
+    private void SetAliasMessage(string text)
+    {
+        _aliasMessage = text;
+        Raise(nameof(AliasMessage));
     }
 
     private void CheckRange()
