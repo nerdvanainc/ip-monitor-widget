@@ -12,13 +12,18 @@ This software is provided as is, without warranty of any kind. The copyright hol
 
 ## Network scanning and your responsibility
 
-This program continuously sends requests to every address in the subnets of the selected adapters. On Windows it sends ARP requests. On Linux and macOS it sends one-byte UDP packets (port 9), which make the operating system send ARP requests. It does not probe ports or log in to devices. Pings are sent only while you have a PING window running.
+This program continuously sends requests to every address in the subnets of the selected adapters. On Windows it sends ARP requests. On Linux and macOS it sends one-byte UDP packets (port 9), which make the operating system send ARP requests. It also sends these requests to the devices it finds:
+
+- Name lookup: mDNS (UDP 5353) and NetBIOS (UDP 137) to the device, and DNS (UDP 53) to gateways and DNS servers with private addresses.
+- Service check: it connects to TCP ports 22, 23 and 80 and disconnects right away. It sends no data and does not try to log in. You can turn this off in the settings. A device that accepts only one connection may refuse another at the moment of the check.
+
+Pings are sent only while you have a PING window running.
 
 Security systems on some networks may flag this as scanning. Use the program only on networks you manage or have permission to scan. That judgment and responsibility are yours.
 
 ## Data
 
-- Aliases, device records (MAC, IP, times) and settings are stored only in `data.json` in the folder below. A downloaded vendor list and the error log `crash.log` are kept in the same folder.
+- Aliases, device records (MAC, IP, hostname, times) and settings are stored only in `data.json` in the folder below. A downloaded vendor list and the error log `crash.log` are kept in the same folder.
   - Windows: `%APPDATA%\IpMonitorWidget`
   - Linux: `~/.config/IpMonitorWidget`
   - macOS: `~/Library/Application Support/IpMonitorWidget`

@@ -102,7 +102,7 @@ internal sealed class AppShell
         };
         if (OperatingSystem.IsWindows()) _registerHotkey = _ => true;
         _vm = new WidgetViewModel(data, false, _feed, null,
-            VendorDatabase.LoadEmbedded(), time, Post, CultureInfo.CurrentUICulture);
+            VendorDatabase.LoadEmbedded(), time, Post, CultureInfo.CurrentUICulture, services: new DemoServiceProber());
     }
 
     private void Compose()
@@ -128,7 +128,8 @@ internal sealed class AppShell
             data.Settings.ScanThreads);
         _feed = new ScannerFeed(scanner);
         _vm = vm = new WidgetViewModel(data, !store.FileExisted, _feed, store.Save, updater.LoadBest(), time, Post,
-            CultureInfo.CurrentUICulture, store.LastLoadRecovered, store.LastLoadFailed);
+            CultureInfo.CurrentUICulture, store.LastLoadRecovered, store.LastLoadFailed,
+            PlatformServices.CreateHostNameResolver(), PlatformServices.CreateServiceProber());
 
         _hotkey = PlatformServices.CreateHotkey();
         if (_hotkey is not null) _registerHotkey = _hotkey.Register;

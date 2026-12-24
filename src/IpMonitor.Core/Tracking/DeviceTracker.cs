@@ -23,6 +23,7 @@ public sealed class DeviceTracker
         public IPAddress Ip { get; } = ip;
         public int Misses;
         public bool Seen;
+        public DeviceServices Services;
     }
 
     private sealed class Device
@@ -31,6 +32,7 @@ public sealed class DeviceTracker
         public List<Address> Addresses = new();
         public DateTimeOffset FirstSeen, LastSeen, ConnectedAt;
         public bool IsBaseline;
+        public string? HostName;
     }
 
     private readonly object gate = new();
@@ -50,6 +52,7 @@ public sealed class DeviceTracker
                 LastSeen = r.LastSeen,
                 ConnectedAt = r.ConnectedAt,
                 IsBaseline = r.IsBaseline,
+                HostName = r.HostName,
             };
             foreach (var text in r.Addresses)
             {
@@ -174,8 +177,32 @@ public sealed class DeviceTracker
             return devices
                 .OrderByDescending(p => p.Value.ConnectedAt).ThenBy(p => p.Key.Value)
                 .Select(p => new DeviceView(p.Key, p.Value.Addresses.Select(a => a.Ip).ToArray(), p.Value.FirstSeen,
-                    p.Value.LastSeen, p.Value.ConnectedAt, p.Value.State == State.Online, p.Value.IsBaseline))
+                    p.Value.LastSeen, p.Value.ConnectedAt, p.Value.State == State.Online, p.Value.IsBaseline,
+                    p.Value.HostName, p.Value.Addresses.FirstOrDefault()?.Services ?? DeviceServices.None))
                 .ToArray();
+        }
+    }
+
+    /// <summary>이름을 바꾼다. 묻는 사이에 주소가 다른 장치로 넘어갔으면 버린다. 바뀌었으면 true.</summary>
+    public bool SetHostName(MacAddress mac, IPAddress ip, string name)
+    {
+        lock (gate)
+        {
+            if (!devices.TryGetValue(mac, out var d) || d.HostName == name || d.Addresses.All(a => !a.Ip.Equals(ip))) return false;
+            d.HostName = name;
+            return true;
+        }
+    }
+
+    /// <summary>그 주소에서 열린 서비스를 기록한다. 바뀌었으면 true.</summary>
+    public bool SetServices(MacAddress mac, IPAddress ip, DeviceServices services)
+    {
+        lock (gate)
+        {
+            if (!devices.TryGetValue(mac, out var d) || d.Addresses.Find(a => a.Ip.Equals(ip)) is not { } address
+                || address.Services == services) return false;
+            address.Services = services;
+            return true;
         }
     }
 
@@ -199,6 +226,7 @@ public sealed class DeviceTracker
                 LastSeen = p.Value.LastSeen,
                 ConnectedAt = p.Value.ConnectedAt,
                 IsBaseline = p.Value.IsBaseline,
+                HostName = p.Value.HostName,
             }).ToList();
         }
     }

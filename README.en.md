@@ -15,6 +15,8 @@ When you develop boards that join the network over DHCP, you keep opening the ro
 - **Newest devices first.** The list is sorted by connection time. Devices that connected within the last 5 minutes are marked NEW (adjustable, 1 to 120 minutes).
 - **Aliases.** Name any device. The alias is stored against the MAC address, so it stays with the device when DHCP hands out a different IP.
 - **PING test.** Each device gets its own window, sending once per second and showing response time, loss, and min/avg/max. You can test several devices at once.
+- **Hostnames** are shown for devices that provide one.
+- **SSH, Telnet and HTTP** labels appear when those ports are open. Click HTTP to open the device in your browser.
 - **Vendor names** looked up from the MAC address. The list is built in, and you can update it from IEEE in the settings.
 - Devices that stop responding move to a collapsed "Not connected" group.
 - No administrator rights needed. The interface is available in English and Korean.
@@ -44,9 +46,9 @@ Get the file for your OS from the [Releases page](https://github.com/nerdvanainc
 | Copy an IP | Click the IP on the card |
 | Name a device | Click "add alias", type, then press Enter to save or Esc to cancel |
 | Ping | Click PING on the card |
-| Copy the MAC, open in a browser, forget a device | Right-click the card |
+| Copy the MAC or hostname, open in a browser, check name and services again, forget a device | Right-click the card |
 | Hide and reopen the window | Hide it with ✕ and reopen it from the tray icon. On Windows, `Ctrl+Alt+Shift+I` also works |
-| Choose adapters, thread count, vendor list | Open the settings (⚙) |
+| Choose adapters, thread count, port checks, vendor list | Open the settings (⚙) |
 
 Run with `--demo` to try the interface with made-up devices and no network access.
 
@@ -61,6 +63,8 @@ After three passes in a row without a response, a device moves to "Not connected
 - **Same network only.** Devices behind a router, or on Wi-Fi with client isolation, can't be found.
 - **Random MACs.** Phones and PCs that randomize their MAC address appear as new devices whenever it changes, and show "random MAC" instead of a vendor.
 - **Vendor names** may refer to the maker of the network chip or module rather than the product.
+- **Hostnames** appear only if the device answers over mDNS or NetBIOS, or the router's DNS knows the name. By default, ESP-IDF's mDNS doesn't answer lookups by address; enable `CONFIG_MDNS_RESPOND_REVERSE_QUERIES` in the firmware.
+- **SSH, Telnet and HTTP labels** mean the default port (22, 23 or 80) accepts connections. The widget doesn't check whether you can log in, and can't find services on other ports. It checks four times in the first 3 minutes or so after a device connects, then every 30 minutes, so recent changes may show up late.
 - **Devices that block ping** can be in the list and still show 100% loss.
 - **Subnets larger than /22**: only the /24 containing your own address is scanned.
 - **macOS and Linux** read the system's ARP table, so disconnections may be noticed late. macOS may take longer.

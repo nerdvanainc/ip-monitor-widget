@@ -12,8 +12,10 @@ public sealed class DeviceRecord
     public DateTimeOffset LastSeen { get; set; }
     public DateTimeOffset ConnectedAt { get; set; }
     public bool IsBaseline { get; set; }
+    public string? HostName { get; set; }
 }
 
 /// <summary>화면에 보여 줄 시점의 장치 상태. Addresses는 다른 장치에 IP를 모두 빼앗기면 비어 있을 수 있다.</summary>
 public sealed record DeviceView(MacAddress Mac, IReadOnlyList<IPAddress> Addresses, DateTimeOffset FirstSeen,
-    DateTimeOffset LastSeen, DateTimeOffset ConnectedAt, bool IsOnline, bool IsBaseline);
+    DateTimeOffset LastSeen, DateTimeOffset ConnectedAt, bool IsOnline, bool IsBaseline,
+    string? HostName = null, DeviceServices Services = DeviceServices.None);

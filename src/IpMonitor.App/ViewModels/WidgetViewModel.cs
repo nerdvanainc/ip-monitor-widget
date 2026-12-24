@@ -5,6 +5,7 @@ using System.Text.Json;
 using IpMonitor.App.Services;
 using IpMonitor.Core;
 using IpMonitor.Core.Listing;
+using IpMonitor.Core.Probing;
 using IpMonitor.Core.Scanning;
 using IpMonitor.Core.Storage;
 using IpMonitor.Core.Text;
@@ -26,6 +27,9 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
     private readonly DeviceTracker _tracker;
     private readonly IScanFeed _feed;
     private readonly DeviceSaver? _saver;
+    private readonly HostNameLookup? _names;
+    private readonly ServiceLookup? _services;
+    private volatile bool _checkServices;
     private readonly TimeProvider _time;
     private readonly CultureInfo _culture;
     private readonly Dictionary<MacAddress, RowViewModel> _rows = new();
@@ -54,7 +58,8 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
     /// <param name="post">화면 스레드로 넘기는 방법.</param>
     public WidgetViewModel(AppData data, bool firstRun, IScanFeed feed, Func<AppData, bool>? save,
         VendorDatabase vendors, TimeProvider time, Action<Action> post, CultureInfo culture,
-        bool dataRecovered = false, bool loadFailed = false)
+        bool dataRecovered = false, bool loadFailed = false,
+        IHostNameResolver? hostNames = null, IServiceProber? services = null)
     {
         Data = data;
         // 오래된 기록을 지운 뒤에 추적기를 만들어야 지운 것이 되살아나지 않는다
@@ -72,6 +77,10 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
         _texts = RowTexts.For(_language);
         if (save is not null)
             _saver = new DeviceSaver(CreateSnapshot, save, OnSaved, time, post);
+
+        if (hostNames is not null) _names = new HostNameLookup(hostNames, OnHostNameFound);
+        if (services is not null) _services = new ServiceLookup(services, OnServicesFound);
+        _checkServices = Data.Settings.CheckServices;
 
         _refreshTimer = Timer(() => { Interlocked.Exchange(ref _refreshPending, 0); Rebuild(); });
         _copiedTimer = Timer(ClearCopied);
@@ -162,7 +171,23 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
     private void OnDeviceSeen(MacAddress mac, IPAddress ip, DateTimeOffset now)
     {
         // LastSeen만 바뀌면 false다. 화면의 시각은 1분 타이머가 고치고 파일은 쓰지 않는다
-        if (!_tracker.Observe(mac, ip, now)) return;
+        var changed = _tracker.Observe(mac, ip, now);
+        _names?.OnSeen(mac, ip, changed, now);
+        if (_checkServices) _services?.OnSeen(mac, ip, changed, now);
+        if (!changed) return;
+        _saver?.MarkDirty();
+        ScheduleRefresh();
+    }
+
+    // 저장하지 않는다. 다시 켰을 때는 새로 확인해야 맞다
+    private void OnServicesFound(MacAddress mac, IPAddress ip, DeviceServices services)
+    {
+        if (_tracker.SetServices(mac, ip, services)) ScheduleRefresh();
+    }
+
+    private void OnHostNameFound(MacAddress mac, IPAddress ip, string name)
+    {
+        if (!_tracker.SetHostName(mac, ip, name)) return;
         _saver?.MarkDirty();
         ScheduleRefresh();
     }
@@ -232,6 +257,8 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
         row.IpText = row.HasIp ? view.Addresses[0].ToString() : RowViewModel.NoAddress;
         row.MoreText = view.Addresses.Count > 1 ? "+" + (view.Addresses.Count - 1).ToString(CultureInfo.InvariantCulture) : "";
         row.MoreTip = string.Join("\n", view.Addresses.Skip(1));
+        row.HostName = view.HostName ?? "";
+        row.Services = view.IsOnline && _checkServices ? view.Services : DeviceServices.None;
         row.IsOnline = view.IsOnline;
         row.IsHighlighted = view.IsOnline && !view.IsBaseline && now - view.ConnectedAt < window;
         if (!row.IsEditing) row.Alias = StoredAlias(view.Mac);
@@ -360,6 +387,8 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
     public Task CopyIpAsync(RowViewModel row) => row.HasIp ? CopyAsync(row, row.IpText) : Task.CompletedTask;
     public Task CopyMacAsync(RowViewModel row) => CopyAsync(row, row.MacText);
 
+    public Task CopyHostNameAsync(RowViewModel row) => row.HasHostName ? CopyAsync(row, row.HostName) : Task.CompletedTask;
+
     private async Task CopyAsync(RowViewModel row, string text)
     {
         if (SetClipboard is null) return;
@@ -407,6 +436,15 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
         if (row.HasIp) PingRequested?.Invoke(row.Mac);
     }
 
+    /// <summary>정해진 때를 기다리지 않고 이름과 서비스를 다시 묻는다.</summary>
+    public void Recheck(RowViewModel row)
+    {
+        if (!row.IsOnline || AddressOf(row.Mac) is not { } ip) return;
+        var now = _time.GetLocalNow();
+        _names?.OnSeen(row.Mac, ip, true, now);
+        if (_checkServices) _services?.OnSeen(row.Mac, ip, true, now);
+    }
+
     public void Forget(RowViewModel row)
     {
         if (!_tracker.Remove(row.Mac)) return;
@@ -440,6 +478,14 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
     {
         if (Data.Settings.HighlightMinutes == minutes) return;
         Data.Settings.HighlightMinutes = minutes;
+        Persist();
+        Rebuild();
+    }
+
+    public void SetCheckServices(bool value)
+    {
+        if (Data.Settings.CheckServices == value) return;
+        Data.Settings.CheckServices = _checkServices = value;
         Persist();
         Rebuild();
     }
@@ -510,6 +556,8 @@ public sealed class WidgetViewModel : ObservableObject, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        _names?.Dispose();
+        _services?.Dispose();
         _feed.DeviceSeen -= OnDeviceSeen;
         _feed.SweepCompleted -= OnSweepCompleted;
         _feed.StatusChanged -= OnStatusChanged;

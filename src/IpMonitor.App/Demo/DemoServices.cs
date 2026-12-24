@@ -18,15 +18,16 @@ internal static class DemoData
         new("demo-wsl", "vEthernet (WSL)", IPAddress.Parse("192.0.2.241"), 28, false, true),
     ];
 
-    private sealed record Sample(string Mac, string[] Addresses, string Ko, string En, TimeSpan Connected, bool Online);
+    private sealed record Sample(string Mac, string[] Addresses, string Ko, string En, TimeSpan Connected, bool Online,
+        string? HostName = null);
 
     private static readonly Sample[] Samples =
     [
-        new("7C:DF:A1:4B:20:9C", ["192.0.2.57"], "모터 제어 보드", "Motor controller", TimeSpan.FromSeconds(20), true),
+        new("7C:DF:A1:4B:20:9C", ["192.0.2.57"], "모터 제어 보드", "Motor controller", TimeSpan.FromSeconds(20), true, "motor-ctrl.local"),
         new("00:08:DC:31:7A:02", ["192.0.2.83"], "W5500 게이트웨이", "W5500 gateway", TimeSpan.FromMinutes(2), true),
-        new("B8:27:EB:5D:11:E4", ["192.0.2.20", "192.0.2.120"], "빌드 서버", "Build server", TimeSpan.FromHours(3), true),
+        new("B8:27:EB:5D:11:E4", ["192.0.2.20", "192.0.2.120"], "빌드 서버", "Build server", TimeSpan.FromHours(3), true, "raspberrypi.local"),
         new("00:80:E1:6F:C3:18", ["192.0.2.44"], "센서 노드 #2", "Sensor node #2", TimeSpan.FromHours(26), true),
-        new("24:6F:28:90:AB:CD", ["192.0.2.61"], "온습도 센서", "Humidity sensor", TimeSpan.FromHours(5), false),
+        new("24:6F:28:90:AB:CD", ["192.0.2.61"], "온습도 센서", "Humidity sensor", TimeSpan.FromHours(5), false, "esp32-A490CD"),
         new("02:1A:2B:3C:4D:5E", ["192.0.2.99"], "", "", TimeSpan.FromDays(3), false),
     ];
 
@@ -41,7 +42,7 @@ internal static class DemoData
             data.Devices.Add(new DeviceRecord
             {
                 Mac = s.Mac, Addresses = [.. s.Addresses], FirstSeen = now - s.Connected,
-                ConnectedAt = now - s.Connected, LastSeen = seen,
+                ConnectedAt = now - s.Connected, LastSeen = seen, HostName = s.HostName,
             });
             var alias = language == "ko" ? s.Ko : s.En;
             if (alias.Length > 0) data.Aliases[s.Mac] = alias;
@@ -108,6 +109,18 @@ internal sealed class DemoPinger : IPinger
             yield return new PingSample(now - TimeSpan.FromSeconds(i), reply.RoundtripMs, reply.Error);
         }
     }
+}
+
+internal sealed class DemoServiceProber : IServiceProber
+{
+    public Task<DeviceServices?> ProbeAsync(IPAddress address, CancellationToken cancel)
+        => Task.FromResult<DeviceServices?>(address.ToString() switch
+        {
+            "192.0.2.57" => DeviceServices.Telnet | DeviceServices.Http,
+            "192.0.2.83" => DeviceServices.Http,
+            "192.0.2.20" or "192.0.2.120" => DeviceServices.Ssh | DeviceServices.Http,
+            _ => DeviceServices.None,
+        });
 }
 
 /// <summary>데모는 실제 로그인 설정을 읽거나 쓰지 않는다.</summary>

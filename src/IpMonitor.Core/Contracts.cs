@@ -29,3 +29,19 @@ public interface IPinger
 {
     Task<PingReply> SendAsync(IPAddress address, int timeoutMs, CancellationToken cancel);
 }
+
+/// <summary>장치가 스스로 알리거나 공유기가 아는 이름을 찾는다. 모르면 null.</summary>
+public interface IHostNameResolver
+{
+    Task<string?> ResolveAsync(IPAddress address, CancellationToken cancel);
+}
+
+/// <summary>접속을 받는 포트. 포트가 열렸다는 뜻이며 로그인이 되는지는 확인하지 않는다.</summary>
+[Flags]
+public enum DeviceServices { None = 0, Ssh = 1, Telnet = 2, Http = 4 }
+
+/// <summary>열린 포트를 확인한다. 장치가 아무 반응도 하지 않아 알 수 없으면 null.</summary>
+public interface IServiceProber
+{
+    Task<DeviceServices?> ProbeAsync(IPAddress address, CancellationToken cancel);
+}

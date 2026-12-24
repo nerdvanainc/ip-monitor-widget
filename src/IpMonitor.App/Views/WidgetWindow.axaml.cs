@@ -142,6 +142,11 @@ public partial class WidgetWindow : Window
         if (Row(sender) is { } row) await _vm.CopyIpAsync(row);
     }
 
+    private async void CopyHost_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Row(sender) is { } row) await _vm.CopyHostNameAsync(row);
+    }
+
     private async void CopyMac_Click(object? sender, RoutedEventArgs e)
     {
         if (Row(sender) is { } row) await _vm.CopyMacAsync(row);
@@ -157,6 +162,11 @@ public partial class WidgetWindow : Window
         if (Row(sender) is not { } row) return;
         // 메뉴가 닫히며 포커스를 되돌리면 편집이 바로 끝나므로 그 뒤에 시작한다
         Dispatcher.UIThread.Post(() => _vm.BeginEdit(row), DispatcherPriority.Background);
+    }
+
+    private void Recheck_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Row(sender) is { } row) _vm.Recheck(row);
     }
 
     private void Ping_Click(object? sender, RoutedEventArgs e)

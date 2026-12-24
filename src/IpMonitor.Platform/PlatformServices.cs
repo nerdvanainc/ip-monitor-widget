@@ -2,8 +2,10 @@ using IpMonitor.Core;
 using IpMonitor.Platform.Arp;
 using IpMonitor.Platform.AutoStart;
 using IpMonitor.Platform.Hotkey;
+using IpMonitor.Platform.Naming;
 using IpMonitor.Platform.Net;
 using IpMonitor.Platform.Ping;
+using IpMonitor.Platform.Probing;
 
 namespace IpMonitor.Platform;
 
@@ -15,6 +17,10 @@ public static class PlatformServices
     private const string AppName = "IpMonitorWidget";
 
     public static INetworkInterfaces CreateInterfaces() => new SystemNetworkInterfaces();
+
+    public static IHostNameResolver CreateHostNameResolver() => new HostNameResolver();
+
+    public static IServiceProber CreateServiceProber() => new TcpServiceProber();
 
     public static IPinger CreatePinger() => new SystemPinger();
 

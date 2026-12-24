@@ -1,4 +1,5 @@
 using System.Net;
+using IpMonitor.Core.Naming;
 using IpMonitor.Core.Text;
 using IpMonitor.Core.Tracking;
 
@@ -27,6 +28,7 @@ internal static class AppDataNormalizer
             d.Addresses = (d.Addresses ?? new())
                 .Where(a => IPAddress.TryParse(a, out var ip) && ip.ToString() == a)
                 .Distinct().ToList();
+            d.HostName = HostNameText.Normalize(d.HostName);
             devices.Add(d);
         }
         data.Devices = devices;

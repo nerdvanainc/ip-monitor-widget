@@ -80,6 +80,24 @@
         <Setter Property="Padding" Value="6,1"/>
         <Setter Property="MinHeight" Value="0"/>
     </Style>
+    <Style Selector="Border.service">
+        <Setter Property="BorderBrush" Value="#56606D"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="3"/>
+        <Setter Property="Padding" Value="4,0"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Border.service > TextBlock">
+        <Setter Property="FontSize" Value="10"/>
+    </Style>
+    <Style Selector="Button.outline.service">
+        <Setter Property="FontSize" Value="10"/>
+        <Setter Property="CornerRadius" Value="3"/>
+        <Setter Property="Padding" Value="4,0"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+    </Style>
     <Style Selector="Button.primary">
         <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
         <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}"/>

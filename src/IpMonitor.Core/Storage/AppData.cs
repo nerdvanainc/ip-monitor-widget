@@ -15,6 +15,8 @@ public sealed class AppSettings
     public double? Width { get; set; }
     public double? Height { get; set; }
     public bool DisconnectedExpanded { get; set; }
+    /// <summary>SSH, TELNET, HTTP 포트가 열렸는지 확인한다.</summary>
+    public bool CheckServices { get; set; } = true;
     public int ScanThreads { get; set; } = 128;
     /// <summary>어댑터 ID별 선택. 없는 어댑터는 기본 규칙을 따른다.</summary>
     public Dictionary<string, bool> Interfaces { get; set; } = new();

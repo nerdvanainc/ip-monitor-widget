@@ -1,4 +1,5 @@
 using System.Net;
+using IpMonitor.Core;
 using IpMonitor.Core.Scanning;
 using IpMonitor.Core.Storage;
 using static IpMonitor.App.Tests.Harness;
@@ -60,6 +61,44 @@ public class WidgetViewModelTests
         h.See(MacA, "192.0.2.21");
         Assert.Equal("192.0.2.21", h.Vm.Connected[0].IpText);
         Assert.Equal("7C:DF:A1:00:00:01 · Espressif Inc. · just now", h.Vm.Connected[0].Line2);
+    }
+
+    [Fact]
+    public async Task Host_name_is_looked_up_shown_saved_and_copied()
+    {
+        var h = new Harness(hostNames: new FakeHostNames("board.local"));
+        h.See(MacA, "192.0.2.21");
+        h.Advance(2);
+        var row = h.Vm.Connected[0];
+        Assert.Equal("board.local", row.HostName);
+        Assert.True(row.HasHostName);
+        await h.Vm.PendingSave;
+        Assert.Equal("board.local", h.Saved[^1].Devices.Single().HostName);
+        string? copied = null;
+        h.Vm.SetClipboard = t => { copied = t; return Task.CompletedTask; };
+        await h.Vm.CopyHostNameAsync(row);
+        Assert.Equal("board.local", copied);
+    }
+
+    [Fact]
+    public void Open_services_are_shown_and_can_be_rechecked_or_turned_off()
+    {
+        var probe = new FakeServices(DeviceServices.Ssh | DeviceServices.Http);
+        var h = new Harness(services: probe);
+        h.See(MacA, "192.0.2.21");
+        h.Advance(1);
+        var row = h.Vm.Connected[0];
+        Assert.True(row.HasSsh && row.HasHttp);
+        Assert.False(row.HasTelnet);
+        h.Vm.Recheck(row);
+        Assert.Equal(2, probe.Asked);
+
+        h.Vm.SetCheckServices(false);
+        Assert.False(row.HasSsh || row.HasHttp);
+        h.Vm.Recheck(row);
+        h.Advance(3600);
+        h.See(MacA, "192.0.2.21");
+        Assert.Equal(2, probe.Asked);
     }
 
     [Fact]

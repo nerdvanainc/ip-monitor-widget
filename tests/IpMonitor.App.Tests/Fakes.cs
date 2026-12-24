@@ -42,6 +42,21 @@ internal sealed class FakePinger : IPinger
     public void Reply(double? ms, string? error = null) => Calls[^1].Done.SetResult(new PingReply(ms, error));
 }
 
+internal sealed class FakeHostNames(string? name) : IHostNameResolver
+{
+    public Task<string?> ResolveAsync(IPAddress address, CancellationToken cancel) => Task.FromResult(name);
+}
+
+internal sealed class FakeServices(DeviceServices? open) : IServiceProber
+{
+    public int Asked;
+    public Task<DeviceServices?> ProbeAsync(IPAddress address, CancellationToken cancel)
+    {
+        Asked++;
+        return Task.FromResult(open);
+    }
+}
+
 internal sealed class FakeAutoStart : IAutoStart
 {
     public bool Enabled;
@@ -70,12 +85,13 @@ internal sealed class Harness
     public readonly List<AppData> Saved = new();
     public bool SaveFails;
 
-    public Harness(AppData? data = null, bool firstRun = false, string language = "en")
+    public Harness(AppData? data = null, bool firstRun = false, string language = "en",
+        IHostNameResolver? hostNames = null, IServiceProber? services = null)
     {
         Data = data ?? new AppData();
         Data.Settings.Language = language;
         Vm = new WidgetViewModel(Data, firstRun, Feed, d => { Saved.Add(d); return !SaveFails; },
-            VendorDatabase.LoadEmbedded(), Time, a => a(), CultureInfo.InvariantCulture);
+            VendorDatabase.LoadEmbedded(), Time, a => a(), CultureInfo.InvariantCulture, hostNames: hostNames, services: services);
     }
 
     public DateTimeOffset Now => Time.GetUtcNow();

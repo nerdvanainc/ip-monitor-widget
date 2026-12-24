@@ -4,13 +4,14 @@ using IpMonitor.Core.Text;
 namespace IpMonitor.App.ViewModels;
 
 /// <summary>카드에 되풀이되는 문구. 언어마다 하나를 만들어 모든 줄이 함께 쓴다.</summary>
-public sealed record RowTexts(string CopyIp, string CopyMac, string OpenBrowser, string EditAlias, string Ping,
+public sealed record RowTexts(string CopyIp, string CopyMac, string CopyHost, string Recheck, string SshTip, string TelnetTip, string HttpTip, string OpenBrowser, string EditAlias, string Ping,
     string Forget, string New, string AddAlias, string Copied, string CopyHint, string PingButton)
 {
     public static RowTexts For(string language)
     {
         string T(string key) => Strings.Get(key, language);
-        return new RowTexts(T("menu.copy_ip"), T("menu.copy_mac"), T("menu.open_browser"), T("menu.edit_alias"),
+        return new RowTexts(T("menu.copy_ip"), T("menu.copy_mac"), T("menu.copy_host"), T("menu.recheck"), T("service.ssh_tip"),
+            T("service.telnet_tip"), T("service.http_tip"), T("menu.open_browser"), T("menu.edit_alias"),
             T("menu.ping"), T("menu.forget"), T("widget.new"), T("widget.add_alias"), T("widget.copied"),
             T("widget.copy_hint"), T("widget.ping"));
     }
@@ -21,7 +22,8 @@ public sealed class RowViewModel(MacAddress mac) : ObservableObject
 {
     public const string NoAddress = "—";
 
-    private string _ipText = NoAddress, _alias = "", _editText = "", _line2 = "", _moreText = "", _moreTip = "";
+    private string _ipText = NoAddress, _alias = "", _editText = "", _line2 = "", _moreText = "", _moreTip = "", _hostName = "";
+    private DeviceServices _services;
     private bool _hasIp, _isOnline, _isHighlighted, _isEditing, _isCopied;
     private RowTexts _texts = RowTexts.For("en");
 
@@ -31,6 +33,24 @@ public sealed class RowViewModel(MacAddress mac) : ObservableObject
     public string IpText { get => _ipText; set => Set(ref _ipText, value); }
     public bool HasIp { get => _hasIp; set => Set(ref _hasIp, value); }
     public string Line2 { get => _line2; set => Set(ref _line2, value); }
+    public string HostName { get => _hostName; set { if (Set(ref _hostName, value)) { Raise(nameof(HasHostName)); Raise(nameof(Line2Span)); } } }
+    public bool HasHostName => _hostName.Length > 0;
+    public DeviceServices Services
+    {
+        get => _services;
+        set
+        {
+            if (!Set(ref _services, value)) return;
+            Raise(nameof(HasSsh));
+            Raise(nameof(HasTelnet));
+            Raise(nameof(HasHttp));
+        }
+    }
+    public bool HasSsh => _services.HasFlag(DeviceServices.Ssh);
+    public bool HasTelnet => _services.HasFlag(DeviceServices.Telnet);
+    public bool HasHttp => _services.HasFlag(DeviceServices.Http);
+    /// <summary>이름이 없으면 서비스 표시가 아랫줄로 내려오므로 그 자리를 비운다.</summary>
+    public int Line2Span => HasHostName ? 2 : 1;
     public string MoreText { get => _moreText; set { if (Set(ref _moreText, value)) Raise(nameof(HasMore)); } }
     public string MoreTip { get => _moreTip; set => Set(ref _moreTip, value); }
     public bool HasMore => _moreText.Length > 0;

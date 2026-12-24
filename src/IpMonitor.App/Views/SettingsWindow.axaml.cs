@@ -52,6 +52,7 @@ public partial class SettingsWindow : Window
         _loading = true;
         Title = T("settings.title");
         AlwaysOnTopBox.Content = T("settings.always_on_top");
+        ServicesBox.Content = T("settings.check_services");
         AutoStartBox.Content = T("settings.autostart");
         HighlightLabel.Text = T("settings.highlight");
         LanguageLabel.Text = T("settings.language");
@@ -80,6 +81,7 @@ public partial class SettingsWindow : Window
         _sv.ReloadAdapters();
         _sv.ReloadAliases();
         AlwaysOnTopBox.IsChecked = _sv.Widget.AlwaysOnTop;
+        ServicesBox.IsChecked = _sv.Widget.Data.Settings.CheckServices;
         AutoStartBox.IsChecked = _sv.AutoStartEnabled;
         // 입력 중인 칸은 덮어쓰지 않는다
         if (!HighlightBox.IsFocused) HighlightBox.Text = _sv.HighlightText;
@@ -113,6 +115,9 @@ public partial class SettingsWindow : Window
         Commit(ThreadsBox);
         if ((HotkeyBox.Text ?? "").Trim() != _sv.HotkeyText) Commit(HotkeyBox);
     }
+
+    private void Services_Click(object? sender, RoutedEventArgs e)
+        => _sv.Widget.SetCheckServices(ServicesBox.IsChecked == true);
 
     private void AlwaysOnTop_Click(object? sender, RoutedEventArgs e)
         => _sv.Widget.SetAlwaysOnTop(AlwaysOnTopBox.IsChecked == true);

@@ -14,9 +14,11 @@
                     <ContextMenu Opened="Menu_Opened" Closed="Menu_Closed">
                         <MenuItem Header="{Binding Texts.CopyIp}" IsEnabled="{Binding HasIp}" Click="CopyIp_Click"/>
                         <MenuItem Header="{Binding Texts.CopyMac}" Click="CopyMac_Click"/>
+                        <MenuItem Header="{Binding Texts.CopyHost}" IsVisible="{Binding HasHostName}" Click="CopyHost_Click"/>
                         <MenuItem Header="{Binding Texts.OpenBrowser}" IsEnabled="{Binding HasIp}" Click="Browser_Click"/>
                         <MenuItem Header="{Binding Texts.EditAlias}" Click="EditAlias_Click"/>
                         <MenuItem Header="{Binding Texts.Ping}" IsEnabled="{Binding HasIp}" Click="Ping_Click"/>
+                        <MenuItem Header="{Binding Texts.Recheck}" IsVisible="{Binding IsOnline}" Click="Recheck_Click"/>
                         <MenuItem Header="{Binding Texts.Forget}" IsVisible="{Binding IsOffline}" Click="Forget_Click"/>
                     </ContextMenu>
                 </Border.ContextMenu>
@@ -48,8 +50,18 @@
                             <Button x:Name="PingButton" Grid.Column="4" Classes="outline" Content="{Binding Texts.PingButton}" Margin="8,0,0,0"
                                     IsEnabled="{Binding HasIp}" VerticalAlignment="Center" Click="Ping_Click"/>
                         </Grid>
-                        <TextBlock Classes="muted small" Text="{Binding Line2}" ToolTip.Tip="{Binding Line2}"
-                                   TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,*" Margin="0,2,0,0">
+                            <TextBlock x:Name="HostText" Classes="small" Text="{Binding HostName}" ToolTip.Tip="{Binding HostName}"
+                                       IsVisible="{Binding HasHostName}" TextTrimming="CharacterEllipsis" Margin="0,0,0,2"/>
+                            <TextBlock Grid.Row="1" Grid.ColumnSpan="{Binding Line2Span}" Classes="muted small" Text="{Binding Line2}"
+                                       ToolTip.Tip="{Binding Line2}" TextTrimming="CharacterEllipsis"/>
+                            <StackPanel Grid.Column="1" Grid.RowSpan="2" Orientation="Horizontal" Spacing="4" Margin="8,0,0,0" VerticalAlignment="Top">
+                                <Border Classes="service" IsVisible="{Binding HasSsh}" ToolTip.Tip="{Binding Texts.SshTip}"><TextBlock Text="SSH"/></Border>
+                                <Border Classes="service" IsVisible="{Binding HasTelnet}" ToolTip.Tip="{Binding Texts.TelnetTip}"><TextBlock Text="TELNET"/></Border>
+                                <Button x:Name="HttpButton" Classes="outline service" Content="HTTP" IsVisible="{Binding HasHttp}"
+                                        ToolTip.Tip="{Binding Texts.HttpTip}" Cursor="Hand" Click="Browser_Click"/>
+                            </StackPanel>
+                        </Grid>
                     </StackPanel>
                 </Grid>
             </Border>
