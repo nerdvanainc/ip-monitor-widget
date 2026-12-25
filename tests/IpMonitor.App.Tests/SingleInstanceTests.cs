@@ -1,3 +1,4 @@
+using System.IO.Pipes;
 using IpMonitor.App.Services;
 
 namespace IpMonitor.App.Tests;
@@ -40,6 +41,39 @@ public sealed class SingleInstanceTests : IDisposable
             Assert.True(SingleInstance.Send(dir, SingleInstance.Show, TimeSpan.FromSeconds(3)));
             Assert.True(received.TryTake(out _, TimeSpan.FromSeconds(3)), $"message {i} was lost");
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // 답을 기다리지 않고 닫는 이전 버전
+    public async Task Message_waiting_behind_a_silent_client_does_not_stop_the_listener(bool oldClient)
+    {
+        // 받는 쪽이 다른 연결에 묶여 늦게 수락하는 동안 보낸 쪽이 먼저 닫는 상황
+        using var first = SingleInstance.TryAcquire(dir)!;
+        var received = new System.Collections.Concurrent.BlockingCollection<string>();
+        first.Listen(received.Add);
+        NamedPipeClientStream Connect()
+        {
+            var c = new NamedPipeClientStream(".", SingleInstance.PipeName(dir), PipeDirection.Out, PipeOptions.CurrentUserOnly);
+            c.Connect(5000);
+            return c;
+        }
+        var silent = Connect();
+        var sending = Task.Run(() =>
+        {
+            if (!oldClient) return SingleInstance.Send(dir, SingleInstance.Show, TimeSpan.FromSeconds(5));
+            using var c = Connect();
+            c.Write("show"u8);
+            return true;
+        });
+        await Task.Delay(300);
+        silent.Dispose();
+        Assert.True(await sending);
+        // 이전 버전의 말은 macOS에서 버려질 수 있지만, 그 뒤에도 계속 받아야 한다
+        if (!oldClient) Assert.True(received.TryTake(out _, TimeSpan.FromSeconds(5)));
+        Assert.True(SingleInstance.Send(dir, SingleInstance.Quit, TimeSpan.FromSeconds(5)));
+        string? got;
+        do Assert.True(received.TryTake(out got, TimeSpan.FromSeconds(5))); while (got != SingleInstance.Quit);
     }
 
     [Fact]

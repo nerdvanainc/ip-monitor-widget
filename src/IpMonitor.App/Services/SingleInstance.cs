@@ -1,4 +1,5 @@
 using System.IO.Pipes;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -12,6 +13,10 @@ public sealed class SingleInstance : IDisposable
 {
     public const string Show = "show", Quit = "quit";
     internal const string LockFileName = "instance.lock";
+
+    // Unix에서는 받는 쪽이 연결을 수락하기 전에 보낸 쪽이 닫으면 말이 버려질 수 있다(macOS는 닫힌 상대의 사용자를 확인하지 못한다).
+    // 그래서 받았다는 답을 기다린다. Windows는 이전 버전의 받기 전용 파이프에 양방향으로 연결할 수 없으므로 그대로 둔다
+    private static readonly bool Acknowledged = !OperatingSystem.IsWindows();
 
     private readonly FileStream? lockFile;
     private readonly string pipeName;
@@ -45,7 +50,7 @@ public sealed class SingleInstance : IDisposable
     }
 
     // Unix에서 파이프는 임시 폴더의 소켓 파일이고 경로 길이 제한(약 104자)이 있어 이름을 짧게 만든다
-    private static string PipeName(string directory)
+    internal static string PipeName(string directory)
     {
         var key = Environment.UserName + "|" + Path.GetFullPath(directory);
         return "ipmw-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)))[..12];
@@ -63,7 +68,7 @@ public sealed class SingleInstance : IDisposable
     {
         try
         {
-            return new NamedPipeServerStream(pipeName, PipeDirection.In, 1, PipeTransmissionMode.Byte,
+            return new NamedPipeServerStream(pipeName, Acknowledged ? PipeDirection.InOut : PipeDirection.In, 1, PipeTransmissionMode.Byte,
                 PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -92,17 +97,24 @@ public sealed class SingleInstance : IDisposable
                 var buffer = new byte[16];
                 var length = 0;
                 int read;
-                while (length < buffer.Length
+                var command = "";
+                while (length < buffer.Length && command is not (Show or Quit)
                        && (read = await server.ReadAsync(buffer.AsMemory(length), limit.Token).ConfigureAwait(false)) > 0)
+                {
                     length += read;
-                var command = Encoding.ASCII.GetString(buffer, 0, length);
-                if (command is Show or Quit) handler(command);
+                    command = Encoding.ASCII.GetString(buffer, 0, length);
+                }
+                if (command is Show or Quit)
+                {
+                    if (Acknowledged) await AcknowledgeAsync(server, limit.Token).ConfigureAwait(false);
+                    handler(command);
+                }
                 // 닫지 않고 연결만 끊는다. Unix에서 닫으면 그사이 대기열에 들어온 연결이 버려진다
                 server.Disconnect();
                 continue;
             }
             catch (OperationCanceledException) { }
-            catch (Exception e) when (e is IOException or InvalidOperationException)
+            catch (Exception e) when (e is IOException or InvalidOperationException or SocketException or UnauthorizedAccessException)
             {
                 System.Diagnostics.Trace.TraceWarning("Instance pipe error: {0}", e.Message);
             }
@@ -112,18 +124,37 @@ public sealed class SingleInstance : IDisposable
         server?.Dispose();
     }
 
+    private static async Task AcknowledgeAsync(NamedPipeServerStream server, CancellationToken cancel)
+    {
+        try
+        {
+            await server.WriteAsync(new byte[] { 1 }, cancel).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is IOException or SocketException)
+        {
+            // 답을 기다리지 않고 닫는 이전 버전이 보낸 말도 처리한다
+        }
+    }
+
     /// <summary>먼저 뜬 실행에 말을 전한다. 받을 곳이 없으면 false.</summary>
     public static bool Send(string directory, string command, TimeSpan timeout)
     {
         try
         {
-            using var client = new NamedPipeClientStream(".", PipeName(directory), PipeDirection.Out, PipeOptions.CurrentUserOnly);
+            using var client = new NamedPipeClientStream(".", PipeName(directory),
+                Acknowledged ? PipeDirection.InOut : PipeDirection.Out, PipeOptions.CurrentUserOnly);
             client.Connect((int)timeout.TotalMilliseconds);
             client.Write(Encoding.ASCII.GetBytes(command));
             client.Flush();
+            if (Acknowledged)
+            {
+                // 이전 버전은 답 대신 끝을 알린다. 그때도 연결은 수락된 뒤다
+                using var limit = new CancellationTokenSource(timeout);
+                _ = client.ReadAsync(new byte[1], limit.Token).AsTask().GetAwaiter().GetResult();
+            }
             return true;
         }
-        catch (Exception e) when (e is IOException or TimeoutException or UnauthorizedAccessException)
+        catch (Exception e) when (e is IOException or TimeoutException or UnauthorizedAccessException or SocketException or OperationCanceledException)
         {
             return false;
         }

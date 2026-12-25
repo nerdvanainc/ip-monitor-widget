@@ -11,6 +11,7 @@ English (this page) · 한국어: [CHANGELOG.md](CHANGELOG.md)
 - Up to 8 more TCP ports to check.
 - Search by alias, IP, MAC, hostname, vendor or service (Ctrl+F).
 - Export and import of aliases and SSH user names as CSV.
+- Fixed: starting the app a second time could fail to bring up the existing window (macOS, Linux).
 
 ## 0.1.3 (2026-12-25)
 
