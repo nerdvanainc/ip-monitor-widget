@@ -31,7 +31,7 @@ When you develop boards that join the network over DHCP, you keep opening the ro
 | OS | Version | What has been tested |
 |---|---|---|
 | Windows (x64) | 10, 11 | Tested on a real network with Windows 11 |
-| Linux (x64, arm64) | glibc 2.27 or later, X11 or XWayland | Startup and ARP lookup on WSL2 (Ubuntu 22.04). Not tested on a regular desktop |
+| Linux (x64, arm64) | glibc 2.27 or later, X11 or XWayland | x64: runs on WSL2 (Ubuntu 22.04). arm64: tested on a real network with a Raspberry Pi CM5 (Debian 13, virtual display). Not tested on a regular desktop |
 | macOS (Apple silicon, Intel) | 15 or later | Not tested on a real Mac. Reports are welcome as issues |
 
 You don't need to install .NET. The global hotkey works on Windows only. On Linux, some desktops don't show the tray icon; if so, run the program again and the existing window comes to the front.

@@ -2,7 +2,7 @@
 
 English (this page) · 한국어: [CHANGELOG.md](CHANGELOG.md)
 
-## Unreleased
+## 0.1.4 (2026-12-25)
 
 - Notification when a device connects for the first time (off by default, can be filtered by vendor or MAC). Clicking a connect notice copies the IP.
 - Connect with SSH or Telnet from the card. The program can be changed in the settings.
