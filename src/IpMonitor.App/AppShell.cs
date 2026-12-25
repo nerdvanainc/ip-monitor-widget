@@ -345,6 +345,8 @@ internal sealed class AppShell
         return window;
     }
 
+    internal void ShowScreenshotConflict() => (_feed as DemoFeed)?.Conflict();
+
     internal void Finish(int exitCode)
     {
         _exited = true;

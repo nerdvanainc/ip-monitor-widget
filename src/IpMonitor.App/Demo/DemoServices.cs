@@ -26,6 +26,9 @@ internal static class DemoData
         new("demo-vpn", "VPN", AdapterIssue.Unsupported, true),
     ];
 
+    /// <summary>센서 노드 #2의 주소.</summary>
+    public const string ConflictAddress = "192.0.2.44";
+
     private sealed record Sample(string Mac, string[] Addresses, string Ko, string En, TimeSpan Connected, bool Online,
         string? HostName = null);
 
@@ -103,6 +106,15 @@ internal sealed class DemoFeed(TimeProvider time) : IScanFeed
     {
         foreach (var (mac, ip) in DemoData.Online()) DeviceSeen?.Invoke(mac, ip, time.GetLocalNow());
         StatusChanged?.Invoke(new ScanStatus(ScanState.Idle, [DemoData.Adapters[0]], false, TimeSpan.FromSeconds(6), null));
+    }
+
+    /// <summary>화면 캡처용으로 두 장치가 한 IP로 번갈아 답하게 한다.</summary>
+    public void Conflict()
+    {
+        var ip = IPAddress.Parse(DemoData.ConflictAddress);
+        for (var i = 0; i < 8; i++)
+            if (MacAddress.TryParse(i % 2 == 0 ? "00:80:E1:6F:C3:19" : "00:80:E1:6F:C3:18", out var mac))
+                DeviceSeen?.Invoke(mac, ip, time.GetLocalNow());
     }
 
     public void Dispose() { }

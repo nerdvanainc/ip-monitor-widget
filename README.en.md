@@ -26,6 +26,41 @@ When you develop boards that join the network over DHCP, you keep opening the ro
 - Devices that stop responding move to a collapsed "Not connected" group.
 - No administrator rights needed. The interface is available in English and Korean.
 
+## Screenshots
+
+All taken in `--demo` mode. The devices and addresses are made up.
+
+<table>
+<tr>
+<td width="50%" valign="top"><b>Connection notices</b><br>Shown at the bottom right when a chosen device connects or disconnects. Click a connect notice to copy the IP.<br><img src="docs/images/notice.en.png" width="380" alt="Connect and disconnect notices for a motor controller with IP address, hostname, MAC address and vendor"></td>
+<td width="50%" valign="top"><b>PING test</b><br>One ping per second, with response time, loss and min/avg/max.<br><img src="docs/images/ping.en.png" width="380" alt="PING window with packets sent, loss, a response time bar chart and a log"></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><b>Connection history</b><br>Shows when a device dropped out and how long it had been connected.<br><img src="docs/images/history.en.png" width="380" alt="History window with disconnect counts for 24 hours and 7 days and a list of connect and disconnect times"></td>
+<td width="50%" valign="top"><b>Search</b><br>Find devices by alias, IP, MAC, hostname, vendor or service.<br><img src="docs/images/search.en.png" width="380" alt="List filtered by esp, showing two Espressif devices"></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><b>IP conflict</b><br>Both devices answering on the same IP are marked.<br><img src="docs/images/conflict.en.png" width="380" alt="Two cards sharing 192.0.2.44, each with an IP conflict label"></td>
+<td width="50%" valign="top"><b>SSH</b><br>The user name is asked once and remembered per device.<br><img src="docs/images/ssh.en.png" width="380" alt="Dialog asking for the SSH user name"></td>
+</tr>
+</table>
+
+<details>
+<summary>Show the settings</summary>
+
+<table>
+<tr>
+<td width="50%" valign="top"><b>Settings: notifications, services and connections</b><br><img src="docs/images/settings-notices.en.png" width="380" alt="Notification settings, extra TCP ports, and SSH and Telnet commands"></td>
+<td width="50%" valign="top"><b>Settings: language, hotkey and scan range</b><br><img src="docs/images/settings-scan.en.png" width="380" alt="Highlight time, language, hotkey, thread count and scan range settings"></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><b>Settings: adapters and vendor list</b><br><img src="docs/images/settings-network.en.png" width="380" alt="Network adapters to scan and the vendor list update. Adapters that cannot be scanned are dimmed, with the reason"></td>
+<td width="50%" valign="top"><b>Settings: alias export and import</b><br><img src="docs/images/settings-aliases.en.png" width="380" alt="Saved aliases, export and import buttons, and program information"></td>
+</tr>
+</table>
+
+</details>
+
 ## Supported systems
 
 | OS | Version | What has been tested |

@@ -26,6 +26,41 @@ DHCP로 접속하는 보드를 개발하면, 보드가 받은 IP를 알아내려
 - 응답이 끊긴 장치는 접힌 "연결 안 됨" 그룹으로 내려갑니다.
 - 관리자 권한이 필요 없습니다. 한국어와 영어를 지원합니다.
 
+## 화면
+
+모두 `--demo` 모드에서 찍은 화면이며 장치와 주소는 시연용 예시입니다.
+
+<table>
+<tr>
+<td width="50%" valign="top"><b>접속/끊김 알림</b><br>알림을 켠 장치가 접속하거나 끊기면 화면 오른쪽 아래에 나옵니다. 접속 알림을 누르면 IP가 복사됩니다.<br><img src="docs/images/notice.ko.png" width="380" alt="모터 제어 보드의 접속 알림과 끊김 알림. IP, 호스트 이름, MAC 주소, 제조사 표시"></td>
+<td width="50%" valign="top"><b>PING 시험</b><br>1초 간격의 응답 시간과 손실률, 최소/평균/최대를 보여 줍니다.<br><img src="docs/images/ping.ko.png" width="380" alt="PING 창. 보낸 횟수, 손실률, 응답 시간 막대그래프와 기록"></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><b>접속 이력</b><br>언제 끊겼고 얼마 동안 접속해 있었는지 남깁니다.<br><img src="docs/images/history.ko.png" width="380" alt="접속 이력 창. 최근 24시간과 7일의 끊김 횟수, 접속과 끊김 시각"></td>
+<td width="50%" valign="top"><b>검색</b><br>별명, IP, MAC, 호스트 이름, 제조사, 서비스로 찾습니다.<br><img src="docs/images/search.ko.png" width="380" alt="esp로 검색해 Espressif 장치 두 개만 남은 목록"></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><b>IP 충돌</b><br>같은 IP로 답하는 두 장치에 표시가 붙습니다.<br><img src="docs/images/conflict.ko.png" width="380" alt="192.0.2.44를 함께 쓰는 두 장치의 카드에 붙은 IP 충돌 표시"></td>
+<td width="50%" valign="top"><b>SSH 접속</b><br>처음 한 번 사용자 이름을 묻고 장치별로 기억합니다.<br><img src="docs/images/ssh.ko.png" width="380" alt="SSH 사용자 이름을 묻는 창"></td>
+</tr>
+</table>
+
+<details>
+<summary>설정 화면 보기</summary>
+
+<table>
+<tr>
+<td width="50%" valign="top"><b>설정: 알림, 서비스 확인과 접속</b><br><img src="docs/images/settings-notices.ko.png" width="380" alt="설정의 알림 항목과 확인할 TCP 포트, SSH와 TELNET 접속 명령"></td>
+<td width="50%" valign="top"><b>설정: 언어, 단축키, 스캔 범위</b><br><img src="docs/images/settings-scan.ko.png" width="380" alt="설정의 새 접속 강조 시간, 언어, 단축키, 스레드 수, 스캔 범위"></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><b>설정: 어댑터, 제조사 목록</b><br><img src="docs/images/settings-network.ko.png" width="380" alt="설정의 스캔할 네트워크 어댑터와 제조사 목록 업데이트. 스캔할 수 없는 어댑터는 이유와 함께 흐리게 표시"></td>
+<td width="50%" valign="top"><b>설정: 별명 내보내기와 가져오기</b><br><img src="docs/images/settings-aliases.ko.png" width="380" alt="설정의 저장한 별명 목록, 내보내기와 가져오기 버튼, 프로그램 정보"></td>
+</tr>
+</table>
+
+</details>
+
 ## 지원 환경
 
 | OS | 버전 | 검증 상태 |
