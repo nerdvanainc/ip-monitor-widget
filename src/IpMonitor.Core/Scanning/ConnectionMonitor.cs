@@ -10,6 +10,8 @@ public readonly record struct WatchItem(ScanTarget Target, IPAddress Address, Ma
 /// 접속된 장치만 짧은 주기로 확인해 끊김을 빨리 찾는다. 새 장치는 NetworkScanner가 찾는다.
 /// 응답이 없으면 곧바로 한 번 더 묻고, 두 번 모두 없으면 끊긴 것으로 본다.
 /// Windows의 ARP 조회는 한 번에 약 3초 동안 여러 번 묻고 나서 실패하므로 두 번이면 충분하다.
+/// 여러 장치가 함께 조용해지면 장치가 아니라 Wi-Fi가 잠시 멈춘 것일 수 있어 더 기다린다.
+/// 실측에서 공유기는 계속 답하는데 Wi-Fi 장치들만 5~13초씩 함께 답하지 않는 때가 있었다.
 /// </summary>
 public sealed class ConnectionMonitor : IDisposable
 {
@@ -23,12 +25,13 @@ public sealed class ConnectionMonitor : IDisposable
         public int Misses;
         public long FirstMiss;
         public DateTimeOffset FirstMissAt;
+        public long Recovered; // 답하지 않다가 다시 답한 때
         public bool Busy;
     }
 
     private readonly IArpProber arp;
     private readonly Func<IReadOnlyList<WatchItem>> source;
-    private readonly TimeSpan interval, tick;
+    private readonly TimeSpan interval, tick, patience;
     private readonly object gate = new();
     private readonly Dictionary<(string, IPAddress), Entry> entries = new();
     private readonly Dictionary<string, long> answered = new(); // 어댑터별 마지막 응답
@@ -38,12 +41,15 @@ public sealed class ConnectionMonitor : IDisposable
     private volatile bool disposed;
 
     /// <param name="source">지금 확인할 주소. 확인 스레드에서 자주 부른다.</param>
-    public ConnectionMonitor(IArpProber arp, Func<IReadOnlyList<WatchItem>> source, TimeSpan? interval = null)
+    /// <param name="patience">여러 장치가 함께 조용할 때 끊긴 것으로 보기까지 기다리는 시간. 기본 30초.</param>
+    public ConnectionMonitor(IArpProber arp, Func<IReadOnlyList<WatchItem>> source, TimeSpan? interval = null,
+        TimeSpan? patience = null)
     {
         this.arp = arp;
         this.source = source;
         this.interval = interval ?? TimeSpan.FromSeconds(2);
         tick = this.interval / 8;
+        this.patience = patience ?? TimeSpan.FromSeconds(30);
     }
 
     public event Action<MacAddress, IPAddress, DateTimeOffset>? DeviceSeen;
@@ -125,6 +131,7 @@ public sealed class ConnectionMonitor : IDisposable
             entry.Due = Stopwatch.GetTimestamp() + (long)(interval.TotalSeconds * Stopwatch.Frequency);
             if (mac is not null || failed)
             {
+                if (entry.Misses > 0) entry.Recovered = Stopwatch.GetTimestamp();
                 entry.Misses = 0;
                 if (mac is not null) answered[item.Target.InterfaceId] = Stopwatch.GetTimestamp();
             }
@@ -133,11 +140,27 @@ public sealed class ConnectionMonitor : IDisposable
                 if (entry.Misses++ == 0) (entry.FirstMiss, entry.FirstMissAt) = (started, startedAt);
                 if (entry.Misses < MissLimit) entry.Due = 0;
                 // 그사이 같은 어댑터에서 답한 장치가 하나도 없으면 내 PC의 연결 문제일 수 있다. 전체 스캔의 판정에 맡긴다
-                else if (answered.TryGetValue(item.Target.InterfaceId, out var at) && at > entry.FirstMiss) lostSince = entry.FirstMissAt;
+                else if (answered.TryGetValue(item.Target.InterfaceId, out var at) && at > entry.FirstMiss
+                    && (Stopwatch.GetElapsedTime(entry.FirstMiss) >= patience || !SilentTogether(entry, started)))
+                    lostSince = entry.FirstMissAt;
             }
         }
         if (mac is { } found) Raise(DeviceSeen, found, item.Address, TimeProvider.System.GetLocalNow());
         else if (lostSince is { } since) Raise(DeviceLost, item.Mac, item.Address, since);
+    }
+
+    // 같은 어댑터의 다른 장치도 비슷한 때 조용해졌으면 true.
+    // 그 장치가 다시 답했더라도 이번 확인을 시작한 뒤라면, 이번 실패는 함께 조용하던 때의 것일 수 있다
+    private bool SilentTogether(Entry entry, long started)
+    {
+        foreach (var other in entries.Values)
+        {
+            // 주소가 여러 개인 장치 하나를 여러 장치로 세지 않는다
+            if (other.Item.Mac == entry.Item.Mac || other.Item.Target.InterfaceId != entry.Item.Target.InterfaceId) continue;
+            if (other.Misses == 0 && other.Recovered <= started) continue;
+            if (Stopwatch.GetElapsedTime(other.FirstMiss, entry.FirstMiss).Duration() <= interval * 2) return true;
+        }
+        return false;
     }
 
     private static void Raise(Action<MacAddress, IPAddress, DateTimeOffset>? handler, MacAddress mac, IPAddress ip, DateTimeOffset at)
