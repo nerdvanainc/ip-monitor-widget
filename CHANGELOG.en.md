@@ -2,7 +2,7 @@
 
 English (this page) · 한국어: [CHANGELOG.md](CHANGELOG.md)
 
-## Next version
+## 0.1.5 (2026-12-25)
 
 - When several devices go silent at almost the same time, wait up to about 30 seconds before reporting them as disconnected. This reduces repeated disconnect and connect notices when the Wi-Fi pauses briefly.
 
